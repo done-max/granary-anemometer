@@ -6,9 +6,13 @@ import { Player } from "./player.js";
 import {
   AnemometerGauge,
   AugerHopper,
+  BlockedPassage,
   ChuteValve,
+  MovingPlatform,
   ParticleSystem,
+  RotatingMachinery,
   SteamVent,
+  TemporaryPlatform,
   WindUpdraft,
 } from "./entities.js";
 import { WorldRenderer } from "./renderer.js";
@@ -33,10 +37,17 @@ class SiloShiftGame {
     this.elapsedTime = 0;
     this.hearts = 3;
     this.maxHearts = 3;
+    this.movesLeft = 6;
+    this.maxMoves = 6;
+    this.toastTimer = 0;
     this.lastSafePos = { x: 80, y: 560 };
 
     this.platforms = [];
     this.hoppers = [];
+    this.movingPlatforms = [];
+    this.tempPlatforms = [];
+    this.blockedPassages = [];
+    this.machinery = [];
     this.updrafts = [];
     this.valves = [];
     this.vents = [];
@@ -66,8 +77,11 @@ class SiloShiftGame {
       hud: document.getElementById("hud"),
       hudLevelName: document.getElementById("hud-level-name"),
       hudGauges: document.getElementById("hud-gauges"),
+      hudMoves: document.getElementById("hud-moves"),
+      hudMovesPill: document.getElementById("hud-moves-pill"),
       hudHearts: document.getElementById("hud-hearts"),
       hudTimer: document.getElementById("hud-timer"),
+      hudToast: document.getElementById("hud-toast"),
       touchControls: document.getElementById("touch-controls"),
       menu: document.getElementById("screen-menu"),
       levels: document.getElementById("screen-levels"),
@@ -83,6 +97,7 @@ class SiloShiftGame {
       victoryStars: document.getElementById("victory-stars"),
       victoryTime: document.getElementById("victory-time"),
       victoryHearts: document.getElementById("victory-hearts"),
+      victoryBonus: document.getElementById("victory-bonus"),
       btnNextLevel: document.getElementById("btn-next-level"),
       defeatReason: document.getElementById("defeat-reason"),
     };
@@ -198,6 +213,11 @@ class SiloShiftGame {
         this.startLevel(this.currentLevelIndex);
       }
     };
+    this.input.onInteractPressed = () => {
+      if (this.state === GAME_STATES.PLAYING) {
+        this._handleRotorInteract();
+      }
+    };
   }
 
   _resize() {
@@ -307,7 +327,18 @@ class SiloShiftGame {
     this.level = lvl;
 
     this.hoppers = (lvl.hoppers || []).map((h) => new AugerHopper(h));
-    this.platforms = [...lvl.platforms.map((p) => ({ ...p })), ...this.hoppers];
+    this.movingPlatforms = (lvl.movingPlatforms || []).map((m) => new MovingPlatform(m));
+    this.tempPlatforms = (lvl.tempPlatforms || []).map((t) => new TemporaryPlatform(t));
+    this.blockedPassages = (lvl.blockedPassages || []).map((b) => new BlockedPassage(b));
+    this.machinery = (lvl.machinery || []).map((m) => new RotatingMachinery(m));
+
+    this.platforms = [
+      ...lvl.platforms.map((p) => ({ ...p })),
+      ...this.hoppers,
+      ...this.movingPlatforms,
+      ...this.tempPlatforms,
+      ...this.blockedPassages,
+    ];
     this.updrafts = (lvl.updrafts || []).map((u) => new WindUpdraft(u));
     this.valves = (lvl.valves || []).map((v) => new ChuteValve(v));
     this.vents = (lvl.vents || []).map((v) => new SteamVent(v));
@@ -317,6 +348,10 @@ class SiloShiftGame {
     this.player.reset(lvl.spawn.x, lvl.spawn.y);
     this.lastSafePos = { x: lvl.spawn.x, y: lvl.spawn.y };
     this.hearts = this.maxHearts;
+    this.movesLeft = lvl.moveBudget ?? 8;
+    this.maxMoves = this.movesLeft;
+    this.toastTimer = 0;
+    this.ui.hudToast?.classList.add("hidden");
     this.elapsedTime = 0;
 
     this.renderer.resetCamera(this.player, lvl, this.viewW, this.viewH);
@@ -329,6 +364,8 @@ class SiloShiftGame {
     const calibratedCount = this.gauges.filter((g) => g.calibrated).length;
     this.ui.hudLevelName.textContent = `${String(this.level.id).padStart(2, "0")} · ${this.level.name}`;
     this.ui.hudGauges.textContent = `${calibratedCount} / ${this.gauges.length} Gauges`;
+    this.ui.hudMoves.textContent = `${this.movesLeft} / ${this.maxMoves}`;
+    this.ui.hudMovesPill.classList.toggle("low-budget", this.movesLeft <= 2);
     this.ui.hudHearts.textContent = "♥".repeat(this.hearts) + "♡".repeat(this.maxHearts - this.hearts);
     this.ui.hudTimer.textContent = this._formatTime(this.elapsedTime);
   }
@@ -365,6 +402,7 @@ class SiloShiftGame {
       gauges: this.gauges,
       valves: this.valves,
       vents: this.vents,
+      machinery: this.machinery,
       particles: this.particles,
     });
 
@@ -376,10 +414,21 @@ class SiloShiftGame {
     this.input.update(dt, PHYSICS.jumpBufferTime);
 
     for (const h of this.hoppers) h.update(dt);
+    for (const m of this.movingPlatforms) m.update(dt);
+    for (const t of this.tempPlatforms) t.update(dt);
+    for (const b of this.blockedPassages) b.update(dt);
+    for (const mac of this.machinery) mac.update(dt);
     for (const u of this.updrafts) u.update(dt);
     for (const v of this.valves) v.update(dt);
     for (const vent of this.vents) vent.update(dt);
     for (const g of this.gauges) g.update(dt);
+
+    if (this.toastTimer > 0) {
+      this.toastTimer -= dt;
+      if (this.toastTimer <= 0) {
+        this.ui.hudToast.classList.add("hidden");
+      }
+    }
 
     stepPlayerPhysics(this.player, this.input, this.platforms, this.updrafts, dt, {
       onJump: () => {
@@ -409,37 +458,40 @@ class SiloShiftGame {
       this.player.vx = 0;
     }
 
-    // Track last safe grounded spot on static platforms
-    if (this.player.grounded && this.player.ridingPlatform && !this.player.ridingPlatform.isHopper) {
+    // Track last safe grounded spot on static non-temporary platforms
+    if (
+      this.player.grounded &&
+      this.player.ridingPlatform &&
+      !this.player.ridingPlatform.isHopper &&
+      !this.player.ridingPlatform.isMovingPlatform &&
+      !this.player.ridingPlatform.isTemporary
+    ) {
       this.lastSafePos.x = this.player.x;
       this.lastSafePos.y = this.player.y;
     }
 
-    // Check Anemometer Gauge calibration
+    // Track proximity to Anemometer Gauges for interactive [E] rotor adjustment
     for (const g of this.gauges) {
-      if (!g.calibrated && rectsOverlap(this.player, g)) {
-        g.calibrated = true;
-        audio.calibrate();
-        this.renderer.triggerShake(4);
-        this.particles.spawn(g.x + g.w * 0.5, g.y + 32, 16, {
-          color: PALETTE.gold,
-          speedMin: 50,
-          speedMax: 160,
-          angleMin: -Math.PI,
-          angleMax: Math.PI,
-          gravity: 160,
-        });
-      }
+      const expanded = { x: g.x - 16, y: g.y - 12, w: g.w + 32, h: g.h + 24 };
+      g.playerNear = rectsOverlap(this.player, expanded);
     }
 
-    // Check Chute Diverter Valves
+    // Check Chute Diverter Valves (unlocks wind updrafts or blocked silo passages)
     for (const valve of this.valves) {
       if (!valve.activated && rectsOverlap(this.player, valve)) {
         valve.activated = true;
         audio.valve();
         this.renderer.triggerShake(3);
-        const linked = this.updrafts.find((u) => u.id === valve.targetId);
-        if (linked) linked.active = true;
+        const linkedDraft = this.updrafts.find((u) => u.id === valve.targetId);
+        if (linkedDraft) {
+          linkedDraft.active = true;
+          this._showToast("Chute Updraft Activated!");
+        }
+        const linkedGate = this.blockedPassages.find((b) => b.id === valve.targetId);
+        if (linkedGate) {
+          linkedGate.setOpen(true);
+          this._showToast("Blocked Silo Passage Opened!");
+        }
         this.particles.spawn(valve.x + valve.w * 0.5, valve.y + valve.h * 0.5, 12, {
           color: PALETTE.skyLight,
           speedMin: 40,
@@ -450,12 +502,20 @@ class SiloShiftGame {
       }
     }
 
-    // Check Steam Vent hazards
+    // Check Steam Vent & Rotating Machinery hazards
     if (this.player.invulnTimer <= 0) {
       for (const vent of this.vents) {
         if (vent.active && rectsOverlap(this.player, vent)) {
           this._damagePlayer("Scalded by a pressurized steam vent!", true);
           break;
+        }
+      }
+      if (this.player.invulnTimer <= 0) {
+        for (const mac of this.machinery) {
+          if (mac.hitsPlayer(this.player)) {
+            this._damagePlayer("Struck by rotating industrial machinery!", true);
+            break;
+          }
         }
       }
     }
@@ -522,13 +582,74 @@ class SiloShiftGame {
       this._saveProgress();
     }
 
+    const moveBonus = this.movesLeft * 100;
     const isFinal = this.currentLevelIndex === LEVELS.length - 1;
     this.ui.victoryTitle.textContent = isFinal ? "All 10 Sectors Calibrated!" : `Sector ${this.level.id} Calibrated!`;
     this.ui.victoryStars.textContent = "★".repeat(stars) + "☆".repeat(3 - stars);
     this.ui.victoryTime.textContent = this._formatTime(this.elapsedTime);
     this.ui.victoryHearts.textContent = `${this.hearts} / ${this.maxHearts}`;
+    this.ui.victoryBonus.textContent = `+${moveBonus} PTS (${this.movesLeft} moves left)`;
     this.ui.btnNextLevel.textContent = isFinal ? "SECTOR DIRECTORY" : "NEXT SECTOR →";
     this._setState(GAME_STATES.VICTORY);
+  }
+
+  _showToast(message) {
+    if (!this.ui.hudToast) return;
+    this.ui.hudToast.textContent = message;
+    this.ui.hudToast.classList.remove("hidden");
+    this.toastTimer = 1.6;
+  }
+
+  _handleRotorInteract() {
+    const nearby = this.gauges.find((g) => g.playerNear);
+    if (!nearby) return;
+
+    if (this.movesLeft <= 0) {
+      this._showToast("Move budget exhausted!");
+      return;
+    }
+
+    this.movesLeft -= 1;
+    const matched = nearby.rotateStep();
+
+    if (matched) {
+      audio.calibrate();
+      this.renderer.triggerShake(4);
+      this.particles.spawn(nearby.x + nearby.w * 0.5, nearby.y + 32, 16, {
+        color: PALETTE.gold,
+        speedMin: 50,
+        speedMax: 160,
+        angleMin: -Math.PI,
+        angleMax: Math.PI,
+        gravity: 160,
+      });
+
+      if (!nearby.refunded) {
+        nearby.refunded = true;
+        this.movesLeft += 1;
+        this._showToast(`${nearby.label} Calibrated! +1 Move Refunded`);
+      } else {
+        this._showToast(`${nearby.label} Re-calibrated!`);
+      }
+    } else {
+      audio.click();
+      this._showToast(`Rotor ${nearby.angleIndex * 45}° · ${nearby.currentTargetKnots} kn (-1 Move)`);
+    }
+
+    this._updateHUD();
+
+    // Check if all gauges are calibrated
+    if (this.gauges.every((g) => g.calibrated)) {
+      this._triggerVictory();
+      return;
+    }
+
+    // Budget exhausted with uncalibrated gauges remaining -> Defeat
+    if (this.movesLeft <= 0) {
+      audio.defeat();
+      this.ui.defeatReason.textContent = "Move budget exhausted! No rotor adjustments remaining.";
+      this._setState(GAME_STATES.DEFEAT);
+    }
   }
 }
 

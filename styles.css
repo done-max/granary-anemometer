@@ -185,6 +185,47 @@ body {
   transform: scale(0.94);
 }
 
+.touch-actions {
+  display: flex;
+  gap: 10px;
+  align-items: flex-end;
+}
+
+.touch-rotate-btn {
+  width: 78px;
+  height: 64px;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  background: rgba(95, 122, 97, 0.85);
+}
+
+.moves-badge {
+  border-color: rgba(108, 166, 193, 0.6);
+}
+
+.moves-badge.low-budget {
+  border-color: var(--danger);
+  background: rgba(217, 75, 61, 0.35);
+}
+
+.hud-toast {
+  position: absolute;
+  top: 66px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(31, 36, 43, 0.92);
+  border: 2px solid var(--gold);
+  color: var(--cream);
+  padding: 7px 16px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  z-index: 15;
+  pointer-events: none;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
+}
+
 .touch-jump-btn {
   width: 84px;
   height: 76px;

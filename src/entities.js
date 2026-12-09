@@ -1,9 +1,9 @@
 import { PALETTE } from "./constants.js";
 
 /**
- * Moving Auger Hopper platform: carries player smoothly and animates a rotating auger screw.
+ * Shared linear/eased shuttle platform base for AugerHopper and MovingPlatform.
  */
-export class AugerHopper {
+class ShuttlePlatform {
   constructor({ x, y, w = 110, h = 24, endX, endY, speed = 85, oneWay = true }) {
     this.startX = x;
     this.startY = y;
@@ -15,12 +15,10 @@ export class AugerHopper {
     this.endY = endY ?? y;
     this.speed = speed;
     this.oneWay = oneWay;
-    this.isHopper = true;
     this.dx = 0;
     this.dy = 0;
     this.t = 0;
     this.dir = 1;
-    this.screwPhase = 0;
   }
 
   update(dt) {
@@ -36,47 +34,229 @@ export class AugerHopper {
         this.t = 0;
         this.dir = 1;
       }
-      // Smooth ease-in-out near endpoints
       const eased = 0.5 - 0.5 * Math.cos(this.t * Math.PI);
       this.x = this.startX + (this.endX - this.startX) * eased;
       this.y = this.startY + (this.endY - this.startY) * eased;
     }
     this.dx = this.x - prevX;
     this.dy = this.y - prevY;
+  }
+}
+
+/**
+ * Moving Auger Hopper platform: carries player smoothly and animates a rotating auger screw.
+ */
+export class AugerHopper extends ShuttlePlatform {
+  constructor(opts) {
+    super(opts);
+    this.isHopper = true;
+    this.screwPhase = 0;
+  }
+
+  update(dt) {
+    super.update(dt);
     this.screwPhase += dt * 7;
   }
 }
 
 /**
- * Anemometer Gauge station on a silo tower.
- * Player reaches it to calibrate the wind-speed dial & stabilize the cup rotor.
+ * Standard industrial moving platform on guide rails.
  */
-export class AnemometerGauge {
-  constructor({ x, y, targetKnots = 22, label = "A-1" }) {
+export class MovingPlatform extends ShuttlePlatform {
+  constructor(opts) {
+    super({ ...opts, oneWay: opts.oneWay ?? false });
+    this.isMovingPlatform = true;
+  }
+}
+
+/**
+ * Temporary collapsible grate platform: shakes when stepped on, drops, then reforms.
+ */
+export class TemporaryPlatform {
+  constructor({ x, y, w = 96, h = 18 }) {
     this.x = x;
     this.y = y;
-    this.w = 48;
-    this.h = 64;
-    this.targetKnots = targetKnots;
-    this.label = label;
-    this.calibrated = false;
-    this.rotorAngle = Math.random() * Math.PI * 2;
-    this.pulse = 0;
-    this.lockAnim = 0;
+    this.w = w;
+    this.h = h;
+    this.oneWay = true;
+    this.isTemporary = true;
+    this.state = "solid"; // "solid" | "shaking" | "collapsed"
+    this.timer = 0;
+    this.disabled = false;
+    this.shakeOffset = 0;
+  }
+
+  trigger() {
+    if (this.state === "solid") {
+      this.state = "shaking";
+      this.timer = 0.65;
+    }
   }
 
   update(dt) {
-    const speed = this.calibrated ? 3.2 : 10.5;
-    this.rotorAngle += dt * speed;
-    this.pulse += dt * 4;
-    if (this.calibrated && this.lockAnim < 1) {
-      this.lockAnim = Math.min(1, this.lockAnim + dt * 3.5);
+    if (this.state === "shaking") {
+      this.timer -= dt;
+      this.shakeOffset = Math.sin(this.timer * 55) * 3;
+      if (this.timer <= 0) {
+        this.state = "collapsed";
+        this.timer = 2.2;
+        this.disabled = true;
+        this.shakeOffset = 0;
+      }
+    } else if (this.state === "collapsed") {
+      this.timer -= dt;
+      if (this.timer <= 0) {
+        this.state = "solid";
+        this.disabled = false;
+      }
     }
   }
 }
 
 /**
- * Chute Diverter Valve: hitting this toggles linked wind updrafts on/off.
+ * Blocked Silo Passage gate: blocks horizontal movement until a linked valve opens it.
+ */
+export class BlockedPassage {
+  constructor({ id, x, y, w = 28, h = 120, open = false }) {
+    this.id = id;
+    this.x = x;
+    this.y = y;
+    this.w = w;
+    this.h = h;
+    this.oneWay = false;
+    this.isBlockedPassage = true;
+    this.open = open;
+    this.disabled = open;
+    this.openProgress = open ? 1 : 0;
+  }
+
+  setOpen(open) {
+    this.open = open;
+    this.disabled = open;
+  }
+
+  update(dt) {
+    const target = this.open ? 1 : 0;
+    this.openProgress += (target - this.openProgress) * (1 - Math.exp(-8 * dt));
+  }
+}
+
+/**
+ * Rotating Industrial Machinery hazard: spinning paddle/gear arms on a central axle.
+ */
+export class RotatingMachinery {
+  constructor({ x, y, radius = 46, blades = 4, speed = 1.8 }) {
+    this.x = x;
+    this.y = y;
+    this.radius = radius;
+    this.blades = blades;
+    this.speed = speed;
+    this.angle = Math.random() * Math.PI * 2;
+  }
+
+  update(dt) {
+    this.angle += this.speed * dt;
+  }
+
+  hitsPlayer(player) {
+    const px = player.x + player.w * 0.5;
+    const py = player.y + player.h * 0.5;
+    const dx = px - this.x;
+    const dy = py - this.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist > this.radius + 14) return false;
+    if (dist < 16) return true;
+
+    // Check proximity to each rotating blade segment
+    for (let i = 0; i < this.blades; i++) {
+      const a = this.angle + (i * Math.PI * 2) / this.blades;
+      const bx = Math.cos(a);
+      const by = Math.sin(a);
+      const proj = dx * bx + dy * by;
+      if (proj >= 0 && proj <= this.radius) {
+        const perp = Math.abs(dx * -by + dy * bx);
+        if (perp < 15) return true;
+      }
+    }
+    return false;
+  }
+}
+
+/**
+ * Anemometer Gauge station on a silo tower with adjustable 4-angle cup rotor.
+ */
+export class AnemometerGauge {
+  constructor({
+    x,
+    y,
+    targetKnots = 24,
+    label = "A-1",
+    angleIndex = 0,
+    targetAngleIndex = 2,
+    readings = null,
+  }) {
+    this.x = x;
+    this.y = y;
+    this.w = 64;
+    this.h = 74;
+    this.targetKnots = targetKnots;
+    this.label = label;
+    this.angleIndex = angleIndex;
+    this.targetAngleIndex = targetAngleIndex;
+
+    // 4 distinct wind readings corresponding to angles 0°, 45°, 90°, 135°
+    if (readings && readings.length === 4) {
+      this.readings = readings;
+    } else {
+      const base = [12, 18, 24, 30];
+      const mapped = [...base];
+      mapped[targetAngleIndex] = targetKnots;
+      let fill = 0;
+      for (let i = 0; i < 4; i++) {
+        if (i === targetAngleIndex) continue;
+        while (base[fill] === targetKnots) fill++;
+        mapped[i] = base[fill++] ?? targetKnots - 6;
+      }
+      this.readings = mapped;
+    }
+
+    this.calibrated = this.angleIndex === this.targetAngleIndex;
+    this.refunded = false;
+    this.displayKnots = this.readings[this.angleIndex];
+    this.vaneAngle = this._targetVaneAngle();
+    this.rotorAngle = Math.random() * Math.PI * 2;
+    this.pulse = 0;
+    this.playerNear = false;
+  }
+
+  _targetVaneAngle() {
+    // -45°, 0°, +45°, +90° visual tilt
+    return (this.angleIndex - 1) * (Math.PI / 4);
+  }
+
+  get currentTargetKnots() {
+    return this.readings[this.angleIndex];
+  }
+
+  rotateStep() {
+    this.angleIndex = (this.angleIndex + 1) % 4;
+    this.calibrated = this.angleIndex === this.targetAngleIndex;
+    return this.calibrated;
+  }
+
+  update(dt) {
+    const speed = this.calibrated ? 4.2 : 10.5;
+    this.rotorAngle += dt * speed;
+    this.pulse += dt * 4;
+
+    const damp = 1 - Math.exp(-12 * dt);
+    this.vaneAngle += (this._targetVaneAngle() - this.vaneAngle) * damp;
+    this.displayKnots += (this.currentTargetKnots - this.displayKnots) * damp;
+  }
+}
+
+/**
+ * Chute Diverter Valve: hitting this opens linked wind updrafts or blocked silo passages.
  */
 export class ChuteValve {
   constructor({ x, y, targetId }) {

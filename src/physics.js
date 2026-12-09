@@ -96,7 +96,7 @@ export function stepPlayerPhysics(player, input, platforms, updrafts, dt, callba
   // Horizontal movement & solid collision
   player.x += player.vx * dt;
   for (const plat of platforms) {
-    if (plat.oneWay) continue;
+    if (plat.disabled || plat.oneWay) continue;
     if (rectsOverlap(player, plat)) {
       if (player.vx > 0) {
         player.x = plat.x - player.w;
@@ -115,7 +115,7 @@ export function stepPlayerPhysics(player, input, platforms, updrafts, dt, callba
   player.ridingPlatform = null;
 
   for (const plat of platforms) {
-    if (!rectsOverlap(player, plat)) continue;
+    if (plat.disabled || !rectsOverlap(player, plat)) continue;
 
     if (plat.oneWay) {
       // Only collide from above when falling onto the top surface
@@ -141,7 +141,10 @@ export function stepPlayerPhysics(player, input, platforms, updrafts, dt, callba
     }
   }
 
-  // Landing feedback
+  // Landing feedback & temporary platform trigger
+  if (player.grounded && player.ridingPlatform?.isTemporary) {
+    player.ridingPlatform.trigger();
+  }
   if (!wasGrounded && player.grounded) {
     player.squashX = 1.22;
     player.squashY = 0.78;

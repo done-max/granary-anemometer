@@ -9,6 +9,7 @@ export class InputManager {
     this.jumpBufferTimer = 0;
     this.onPausePressed = null;
     this.onRestartPressed = null;
+    this.onInteractPressed = null;
 
     this._bindKeyboard();
     this._bindTouchButtons();
@@ -27,6 +28,9 @@ export class InputManager {
         }
         if (code === "KeyR") {
           this.onRestartPressed?.();
+        }
+        if (code === "KeyE" || code === "KeyF" || code === "Enter") {
+          this.onInteractPressed?.();
         }
       }
       this.keys.add(code);
@@ -71,6 +75,24 @@ export class InputManager {
     bindBtn("touch-left", "left");
     bindBtn("touch-right", "right");
     bindBtn("touch-jump", "jump");
+
+    const rotateBtn = document.getElementById("touch-rotate");
+    if (rotateBtn) {
+      const fireInteract = (e) => {
+        e.preventDefault();
+        rotateBtn.classList.add("active");
+        this.onInteractPressed?.();
+      };
+      const clearInteract = (e) => {
+        e.preventDefault();
+        rotateBtn.classList.remove("active");
+      };
+      rotateBtn.addEventListener("touchstart", fireInteract, { passive: false });
+      rotateBtn.addEventListener("touchend", clearInteract, { passive: false });
+      rotateBtn.addEventListener("mousedown", fireInteract);
+      rotateBtn.addEventListener("mouseup", clearInteract);
+      rotateBtn.addEventListener("mouseleave", clearInteract);
+    }
   }
 
   update(dt, bufferWindow) {

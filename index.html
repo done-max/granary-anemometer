@@ -21,6 +21,10 @@
           <span class="gauge-icon" aria-hidden="true">◎</span>
           <span id="hud-gauges">0 / 2 Gauges</span>
         </div>
+        <div class="hud-pill moves-badge" id="hud-moves-pill">
+          <span class="hud-label">MOVE BUDGET</span>
+          <span id="hud-moves">6</span>
+        </div>
         <div class="hud-pill hearts-badge" id="hud-hearts" aria-label="Integrity">
           ♥♥♥
         </div>
@@ -43,9 +47,12 @@
         <button id="touch-right" class="touch-btn" aria-label="Move Right">▶</button>
       </div>
       <div class="touch-actions">
+        <button id="touch-rotate" class="touch-btn touch-rotate-btn" aria-label="Rotate Rotor">ROTATE</button>
         <button id="touch-jump" class="touch-btn touch-jump-btn" aria-label="Jump">JUMP</button>
       </div>
     </div>
+
+    <div id="hud-toast" class="hud-toast hidden"></div>
 
     <!-- Main Menu -->
     <div id="screen-menu" class="overlay-screen">
@@ -105,8 +112,8 @@
             <span>R to Restart · Esc / P to Pause</span>
           </div>
           <div class="manual-item">
-            <strong>Objective</strong>
-            <span>Reach every spinning Anemometer Gauge to lock in wind calibration. Hit Chute Valves to open wind updrafts!</span>
+            <strong>Adjust Rotor &amp; Move Budget</strong>
+            <span>Stand by an Anemometer and press <b>E</b> / <b>F</b> / <b>Enter</b> (or tap <b>ROTATE</b>) to change its angle. Each adjustment costs 1 move; matching the target wind speed refunds +1 move once per tower!</span>
           </div>
         </div>
       </div>
@@ -140,6 +147,10 @@
           <div class="stat-box">
             <span class="stat-label">INTEGRITY</span>
             <span id="victory-hearts" class="stat-value">3 / 3</span>
+          </div>
+          <div class="stat-box" style="grid-column: 1 / -1;">
+            <span class="stat-label">REMAINING MOVE BONUS</span>
+            <span id="victory-bonus" class="stat-value">+0 PTS</span>
           </div>
         </div>
         <div class="menu-actions">

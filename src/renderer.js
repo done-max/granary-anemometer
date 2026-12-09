@@ -56,7 +56,7 @@ export class WorldRenderer {
   }
 
   render(ctx, viewW, viewH, state) {
-    const { level, player, platforms, updrafts, gauges, valves, vents, particles } = state;
+    const { level, player, platforms, updrafts, gauges, valves, vents, machinery = [], particles } = state;
 
     const shakeX = this.camera.shake > 0 ? (Math.random() - 0.5) * this.camera.shake * 2 : 0;
     const shakeY = this.camera.shake > 0 ? (Math.random() - 0.5) * this.camera.shake * 2 : 0;
@@ -85,18 +85,27 @@ export class WorldRenderer {
       this._drawUpdraft(ctx, draft);
     }
 
-    // 4. Platforms & Moving Auger Hoppers
+    // 4. Platforms, Moving Auger Hoppers, Moving Platforms, Temporary Platforms & Blocked Passages
     for (const plat of platforms) {
       if (plat.isHopper) {
         this._drawAugerHopper(ctx, plat);
+      } else if (plat.isMovingPlatform) {
+        this._drawMovingPlatform(ctx, plat);
+      } else if (plat.isTemporary) {
+        this._drawTemporaryPlatform(ctx, plat);
+      } else if (plat.isBlockedPassage) {
+        this._drawBlockedPassage(ctx, plat);
       } else {
         this._drawPlatform(ctx, plat);
       }
     }
 
-    // 5. Steam Vents
+    // 5. Steam Vents & Rotating Machinery
     for (const vent of vents) {
       this._drawSteamVent(ctx, vent);
+    }
+    for (const machine of machinery) {
+      this._drawRotatingMachinery(ctx, machine);
     }
 
     // 6. Chute Diverter Valves
@@ -503,30 +512,50 @@ export class WorldRenderer {
     const cx = gauge.x + gauge.w * 0.5;
     const bottomY = gauge.y + gauge.h;
 
+    // Visual wind-flow streaks passing through the tower
+    ctx.save();
+    ctx.strokeStyle = gauge.calibrated ? "rgba(242, 183, 5, 0.45)" : "rgba(184, 220, 232, 0.45)";
+    ctx.lineWidth = 2;
+    for (let i = 0; i < 3; i++) {
+      const flowX = ((this.time * 90 + i * 26) % 78) - 39;
+      const flowY = gauge.y + 8 + i * 11;
+      ctx.beginPath();
+      ctx.moveTo(cx + flowX - 10, flowY);
+      ctx.lineTo(cx + flowX + 10, flowY);
+      ctx.stroke();
+    }
+    ctx.restore();
+
     // Mast pole
     ctx.fillStyle = PALETTE.charcoal;
     ctx.fillRect(cx - 3, gauge.y + 18, 6, gauge.h - 18);
 
     // Base mounting plate
     ctx.fillStyle = PALETTE.steel;
-    ctx.fillRect(cx - 12, bottomY - 6, 24, 6);
+    ctx.fillRect(cx - 14, bottomY - 6, 28, 6);
 
-    // Rotating 3-cup anemometer rotor at top
+    // Adjustable tilted rotor vane + spinning 3-cup anemometer
     ctx.save();
-    ctx.translate(cx, gauge.y + 14);
-    const armLen = 18;
+    ctx.translate(cx, gauge.y + 15);
+    ctx.rotate(gauge.vaneAngle);
+
+    // Angle indicator arm
+    ctx.fillStyle = PALETTE.gold;
+    ctx.fillRect(-2, -14, 4, 16);
+
+    const armLen = 19;
     for (let i = 0; i < 3; i++) {
       const ang = gauge.rotorAngle + (i * Math.PI * 2) / 3;
       const px = Math.cos(ang) * armLen;
-      const py = Math.sin(ang) * 5.5; // 2D side-projection spin
+      const py = -12 + Math.sin(ang) * 5;
       ctx.strokeStyle = PALETTE.steelLight;
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.moveTo(0, 0);
+      ctx.moveTo(0, -12);
       ctx.lineTo(px, py);
       ctx.stroke();
 
-      ctx.fillStyle = gauge.calibrated ? PALETTE.gold : PALETTE.orangeBright;
+      ctx.fillStyle = gauge.calibrated ? PALETTE.greenLight : PALETTE.orangeBright;
       ctx.beginPath();
       ctx.arc(px, py, 4.5, 0, Math.PI * 2);
       ctx.fill();
@@ -534,41 +563,187 @@ export class WorldRenderer {
     ctx.restore();
 
     // Analog wind-speed dial gauge
-    const dialY = gauge.y + 38;
-    if (!gauge.calibrated) {
-      const glow = 0.25 + 0.15 * Math.sin(gauge.pulse);
-      ctx.fillStyle = `rgba(217, 107, 39, ${glow})`;
-      ctx.beginPath();
-      ctx.arc(cx, dialY, 24, 0, Math.PI * 2);
-      ctx.fill();
-    } else {
-      ctx.fillStyle = "rgba(95, 122, 97, 0.35)";
-      ctx.beginPath();
-      ctx.arc(cx, dialY, 24, 0, Math.PI * 2);
-      ctx.fill();
-    }
+    const dialY = gauge.y + 42;
+    ctx.fillStyle = gauge.calibrated
+      ? "rgba(95, 122, 97, 0.4)"
+      : `rgba(217, 107, 39, ${0.22 + 0.14 * Math.sin(gauge.pulse)})`;
+    ctx.beginPath();
+    ctx.arc(cx, dialY, 24, 0, Math.PI * 2);
+    ctx.fill();
 
     ctx.fillStyle = PALETTE.charcoal;
     ctx.beginPath();
-    ctx.arc(cx, dialY, 15, 0, Math.PI * 2);
+    ctx.arc(cx, dialY, 16, 0, Math.PI * 2);
     ctx.fill();
 
+    // Target zone green arc
+    const toAngle = (knots) => -Math.PI * 1.15 + (Math.min(45, Math.max(5, knots)) / 45) * Math.PI * 1.3;
+    const targetAng = toAngle(gauge.targetKnots);
+    ctx.strokeStyle = PALETTE.greenLight;
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(cx, dialY, 12.5, targetAng - 0.22, targetAng + 0.22);
+    ctx.stroke();
+
+    // Outer bezel
     ctx.strokeStyle = gauge.calibrated ? PALETTE.greenLight : PALETTE.gold;
     ctx.lineWidth = 2.5;
     ctx.beginPath();
-    ctx.arc(cx, dialY, 14, 0, Math.PI * 2);
+    ctx.arc(cx, dialY, 16, 0, Math.PI * 2);
     ctx.stroke();
 
-    // Dial needle (jittery when uncalibrated, locked upright-green when calibrated)
-    const needleAngle = gauge.calibrated
-      ? -Math.PI * 0.5
-      : -Math.PI * 0.5 + Math.sin(gauge.pulse * 3.1) * 1.1;
+    // Real-time gauge needle
+    const needleAng = toAngle(gauge.displayKnots);
     ctx.strokeStyle = gauge.calibrated ? PALETTE.gold : PALETTE.danger;
-    ctx.lineWidth = 2.2;
+    ctx.lineWidth = 2.4;
     ctx.beginPath();
     ctx.moveTo(cx, dialY);
-    ctx.lineTo(cx + Math.cos(needleAngle) * 10, dialY + Math.sin(needleAngle) * 10);
+    ctx.lineTo(cx + Math.cos(needleAng) * 11.5, dialY + Math.sin(needleAng) * 11.5);
     ctx.stroke();
+
+    // Real-time numeric readout & angle badge above rotor
+    const angleDeg = gauge.angleIndex * 45;
+    const readout = `${Math.round(gauge.displayKnots)}/${gauge.targetKnots}kn · ${angleDeg}°`;
+    ctx.font = "bold 11px Segoe UI, sans-serif";
+    const textW = ctx.measureText(readout).width + 12;
+    ctx.fillStyle = gauge.calibrated ? "rgba(67, 89, 69, 0.92)" : "rgba(31, 36, 43, 0.9)";
+    ctx.beginPath();
+    ctx.roundRect(cx - textW * 0.5, gauge.y - 26, textW, 18, 6);
+    ctx.fill();
+    ctx.strokeStyle = gauge.calibrated ? PALETTE.greenLight : PALETTE.gold;
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+
+    ctx.fillStyle = gauge.calibrated ? "#DDF2D1" : PALETTE.cream;
+    ctx.textAlign = "center";
+    ctx.fillText(readout, cx, gauge.y - 13);
+
+    if (gauge.playerNear) {
+      const prompt = gauge.calibrated ? "LOCKED ✓ ([E] ADJUST)" : "[E] ROTATE ROTOR";
+      const pW = ctx.measureText(prompt).width + 14;
+      ctx.fillStyle = PALETTE.gold;
+      ctx.beginPath();
+      ctx.roundRect(cx - pW * 0.5, gauge.y - 48, pW, 18, 6);
+      ctx.fill();
+      ctx.fillStyle = PALETTE.charcoal;
+      ctx.fillText(prompt, cx, gauge.y - 35);
+    }
+    ctx.textAlign = "left";
+  }
+
+  _drawMovingPlatform(ctx, plat) {
+    // Guide rail line
+    ctx.save();
+    ctx.strokeStyle = "rgba(58, 66, 78, 0.55)";
+    ctx.lineWidth = 3;
+    ctx.setLineDash([6, 6]);
+    ctx.beginPath();
+    ctx.moveTo(plat.startX + plat.w * 0.5, plat.startY + plat.h * 0.5);
+    ctx.lineTo(plat.endX + plat.w * 0.5, plat.endY + plat.h * 0.5);
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.fillStyle = PALETTE.charcoalMid;
+    ctx.beginPath();
+    ctx.roundRect(plat.x, plat.y, plat.w, plat.h, 4);
+    ctx.fill();
+    ctx.fillStyle = PALETTE.skyMid;
+    ctx.fillRect(plat.x + 4, plat.y, plat.w - 8, 4);
+    ctx.strokeStyle = PALETTE.gold;
+    ctx.lineWidth = 1.8;
+    ctx.strokeRect(plat.x, plat.y, plat.w, plat.h);
+  }
+
+  _drawTemporaryPlatform(ctx, plat) {
+    if (plat.state === "collapsed") {
+      ctx.save();
+      ctx.strokeStyle = "rgba(242, 183, 5, 0.35)";
+      ctx.setLineDash([5, 5]);
+      ctx.strokeRect(plat.x, plat.y, plat.w, plat.h);
+      ctx.restore();
+      return;
+    }
+
+    const drawX = plat.x + (plat.shakeOffset || 0);
+    ctx.fillStyle = plat.state === "shaking" ? PALETTE.orangeBright : PALETTE.steel;
+    ctx.beginPath();
+    ctx.roundRect(drawX, plat.y, plat.w, plat.h, 3);
+    ctx.fill();
+
+    // Perforated grate slots
+    ctx.fillStyle = PALETTE.charcoal;
+    for (let gx = drawX + 8; gx < drawX + plat.w - 10; gx += 14) {
+      ctx.fillRect(gx, plat.y + 5, 7, 8);
+    }
+    ctx.fillStyle = plat.state === "shaking" ? PALETTE.danger : PALETTE.goldSoft;
+    ctx.fillRect(drawX, plat.y, plat.w, 3);
+  }
+
+  _drawBlockedPassage(ctx, gate) {
+    const visibleH = gate.h * (1 - gate.openProgress * 0.92);
+    if (visibleH <= 4) return;
+
+    ctx.fillStyle = PALETTE.charcoalMid;
+    ctx.fillRect(gate.x, gate.y, gate.w, visibleH);
+
+    // Hazard stripes
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(gate.x, gate.y, gate.w, visibleH);
+    ctx.clip();
+    ctx.fillStyle = PALETTE.orange;
+    for (let sy = gate.y - 20; sy < gate.y + visibleH + 20; sy += 22) {
+      ctx.beginPath();
+      ctx.moveTo(gate.x, sy);
+      ctx.lineTo(gate.x + gate.w, sy + 12);
+      ctx.lineTo(gate.x + gate.w, sy + 20);
+      ctx.lineTo(gate.x, sy + 8);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+
+    ctx.strokeStyle = PALETTE.gold;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(gate.x, gate.y, gate.w, visibleH);
+  }
+
+  _drawRotatingMachinery(ctx, machine) {
+    ctx.save();
+    ctx.translate(machine.x, machine.y);
+
+    // Subtle danger boundary ring
+    ctx.strokeStyle = "rgba(217, 75, 61, 0.25)";
+    ctx.lineWidth = 2;
+    ctx.setLineDash([6, 6]);
+    ctx.beginPath();
+    ctx.arc(0, 0, machine.radius, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.rotate(machine.angle);
+
+    // Rotating industrial blades
+    for (let i = 0; i < machine.blades; i++) {
+      ctx.save();
+      ctx.rotate((i * Math.PI * 2) / machine.blades);
+      ctx.fillStyle = PALETTE.steel;
+      ctx.fillRect(-5, -machine.radius, 10, machine.radius);
+      ctx.fillStyle = PALETTE.orangeBright;
+      ctx.fillRect(-6, -machine.radius, 12, 12);
+      ctx.restore();
+    }
+
+    // Center axle hub
+    ctx.fillStyle = PALETTE.charcoal;
+    ctx.beginPath();
+    ctx.arc(0, 0, 14, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = PALETTE.gold;
+    ctx.beginPath();
+    ctx.arc(0, 0, 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
   }
 
   _drawSteamVent(ctx, vent) {
