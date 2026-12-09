@@ -21,6 +21,7 @@ export class WorldRenderer {
   constructor() {
     this.camera = { x: 0, y: 0, shake: 0 };
     this.time = 0;
+    this._cachedSky = { key: "", grad: null };
     this.clouds = Array.from({ length: 9 }, (_, i) => ({
       x: i * 260 + Math.random() * 120,
       y: 55 + (i % 3) * 52 + Math.random() * 20,
@@ -158,12 +159,17 @@ export class WorldRenderer {
   _drawBackdrop(ctx, viewW, viewH, camX, camY, themeKey = "dawn") {
     const theme = THEMES[themeKey] || THEMES.dawn;
 
-    // Base vertical gradient
-    const skyGrad = ctx.createLinearGradient(0, 0, 0, viewH);
-    skyGrad.addColorStop(0, theme.top);
-    skyGrad.addColorStop(0.58, theme.mid);
-    skyGrad.addColorStop(1, theme.horizon);
-    ctx.fillStyle = skyGrad;
+    // Cached vertical sky/hall gradient
+    const gradKey = `${themeKey}_${Math.round(viewH)}`;
+    if (this._cachedSky.key !== gradKey) {
+      const skyGrad = ctx.createLinearGradient(0, 0, 0, viewH);
+      skyGrad.addColorStop(0, theme.top);
+      skyGrad.addColorStop(0.58, theme.mid);
+      skyGrad.addColorStop(1, theme.horizon);
+      this._cachedSky.key = gradKey;
+      this._cachedSky.grad = skyGrad;
+    }
+    ctx.fillStyle = this._cachedSky.grad;
     ctx.fillRect(0, 0, viewW, viewH);
 
     if (theme.indoor) {
@@ -581,6 +587,16 @@ export class WorldRenderer {
   _drawAnemometerGauge(ctx, gauge) {
     const cx = gauge.x + gauge.w * 0.5;
     const bottomY = gauge.y + gauge.h;
+
+    // Expanding golden lock ring on calibration match
+    if (gauge.lockRing > 0) {
+      const r = 18 + (1 - gauge.lockRing) * 34;
+      ctx.strokeStyle = `rgba(242, 183, 5, ${gauge.lockRing})`;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(cx, gauge.y + 32, r, 0, Math.PI * 2);
+      ctx.stroke();
+    }
 
     // Visual wind-flow streaks passing through the tower
     ctx.save();

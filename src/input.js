@@ -10,13 +10,14 @@ export class InputManager {
     this.onPausePressed = null;
     this.onRestartPressed = null;
     this.onInteractPressed = null;
+    this._cleanups = [];
 
     this._bindKeyboard();
     this._bindTouchButtons();
   }
 
   _bindKeyboard() {
-    window.addEventListener("keydown", (e) => {
+    const onKeyDown = (e) => {
       const code = e.code;
       if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(code)) {
         e.preventDefault();
@@ -34,18 +35,32 @@ export class InputManager {
         }
       }
       this.keys.add(code);
-    });
+    };
 
-    window.addEventListener("keyup", (e) => {
+    const onKeyUp = (e) => {
       this.keys.delete(e.code);
-    });
+    };
 
-    window.addEventListener("blur", () => {
+    const onBlur = () => {
       this.keys.clear();
       this.touchState.left = false;
       this.touchState.right = false;
       this.touchState.jump = false;
-    });
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keyup", onKeyUp);
+    window.addEventListener("blur", onBlur);
+    this._cleanups.push(
+      () => window.removeEventListener("keydown", onKeyDown),
+      () => window.removeEventListener("keyup", onKeyUp),
+      () => window.removeEventListener("blur", onBlur)
+    );
+  }
+
+  destroy() {
+    for (const fn of this._cleanups) fn();
+    this._cleanups.length = 0;
   }
 
   _bindTouchButtons() {

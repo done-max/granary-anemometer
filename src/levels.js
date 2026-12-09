@@ -31,7 +31,7 @@ export const LEVELS = [
     tempPlatforms: [],
     blockedPassages: [],
     machinery: [],
-    updrafts: [],
+    updrafts: [{ id: "a_up", x: 1320, y: 255, w: 68, h: 375, active: true }],
     valves: [],
     vents: [],
     gauges: [
@@ -72,6 +72,7 @@ export const LEVELS = [
       { x: 150, y: 385, w: 120, h: 18, oneWay: true },
       { x: 250, y: 320, w: 170, h: 20, oneWay: false },
       { x: 520, y: 420, w: 150, h: 18, oneWay: true },
+      { x: 690, y: 535, w: 140, h: 18, oneWay: true },
       { x: 700, y: 345, w: 140, h: 18, oneWay: true },
       { x: 850, y: 260, w: 190, h: 20, oneWay: false },
     ],
@@ -80,7 +81,7 @@ export const LEVELS = [
     tempPlatforms: [],
     blockedPassages: [],
     machinery: [],
-    updrafts: [],
+    updrafts: [{ id: "a_up", x: 1320, y: 255, w: 68, h: 375, active: true }],
     valves: [],
     vents: [],
     gauges: [
@@ -129,7 +130,7 @@ export const LEVELS = [
     tempPlatforms: [],
     blockedPassages: [],
     machinery: [],
-    updrafts: [],
+    updrafts: [{ id: "a_up", x: 1320, y: 255, w: 68, h: 375, active: true }],
     valves: [],
     vents: [],
     gauges: [
@@ -174,7 +175,7 @@ export const LEVELS = [
     tempPlatforms: [],
     blockedPassages: [],
     machinery: [],
-    updrafts: [],
+    updrafts: [{ id: "a_up", x: 1320, y: 255, w: 68, h: 375, active: true }],
     valves: [],
     vents: [],
     gauges: [
@@ -296,7 +297,7 @@ export const LEVELS = [
     ],
     blockedPassages: [],
     machinery: [],
-    updrafts: [],
+    updrafts: [{ id: "a_up", x: 1320, y: 255, w: 68, h: 375, active: true }],
     valves: [],
     vents: [],
     gauges: [
@@ -340,7 +341,10 @@ export const LEVELS = [
       { x: 635, y: 230, radius: 44, blades: 4, speed: 1.9 },
       { x: 1275, y: 200, radius: 44, blades: 4, speed: -2.1 },
     ],
-    updrafts: [{ id: "m1", x: 170, y: 295, w: 68, h: 405, active: true }],
+    updrafts: [
+      { id: "m1", x: 170, y: 295, w: 68, h: 405, active: true },
+      { id: "m2", x: 980, y: 225, w: 68, h: 475, active: true },
+    ],
     valves: [],
     vents: [],
     gauges: [

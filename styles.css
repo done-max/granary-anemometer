@@ -31,6 +31,7 @@ body {
   font-family: "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
   color: var(--cream);
   touch-action: none;
+  overscroll-behavior: none;
 }
 
 #game-shell {
@@ -632,7 +633,44 @@ h2 {
     font-size: 12px;
     padding: 5px 9px;
   }
+  .hud-objective {
+    display: none;
+  }
   .menu-card {
     padding: 20px;
+    max-height: 92vh;
+    overflow-y: auto;
+  }
+  .touch-btn {
+    width: 56px;
+    height: 56px;
+    font-size: 19px;
+  }
+  .touch-rotate-btn {
+    width: 72px;
+    height: 56px;
+  }
+  .touch-jump-btn {
+    width: 76px;
+    height: 66px;
+  }
+}
+
+@media (max-height: 480px) {
+  .hud-objective {
+    display: none;
+  }
+  .touch-btn {
+    width: 52px;
+    height: 52px;
+  }
+  .touch-jump-btn {
+    width: 72px;
+    height: 58px;
+  }
+  .menu-card {
+    padding: 16px;
+    max-height: 92vh;
+    overflow-y: auto;
   }
 }

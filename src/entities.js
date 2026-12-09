@@ -227,6 +227,7 @@ export class AnemometerGauge {
     this.rotorAngle = Math.random() * Math.PI * 2;
     this.pulse = 0;
     this.playerNear = false;
+    this.lockRing = 0;
   }
 
   _targetVaneAngle() {
@@ -241,6 +242,7 @@ export class AnemometerGauge {
   rotateStep() {
     this.angleIndex = (this.angleIndex + 1) % 4;
     this.calibrated = this.angleIndex === this.targetAngleIndex;
+    if (this.calibrated) this.lockRing = 1;
     return this.calibrated;
   }
 
@@ -248,6 +250,9 @@ export class AnemometerGauge {
     const speed = this.calibrated ? 4.2 : 10.5;
     this.rotorAngle += dt * speed;
     this.pulse += dt * 4;
+    if (this.lockRing > 0) {
+      this.lockRing = Math.max(0, this.lockRing - dt * 2.2);
+    }
 
     const damp = 1 - Math.exp(-12 * dt);
     this.vaneAngle += (this._targetVaneAngle() - this.vaneAngle) * damp;
@@ -319,6 +324,8 @@ export class SteamVent {
   }
 }
 
+const MAX_PARTICLES = 180;
+
 /**
  * Lightweight 2D particle pool for dust puffs, calibration sparks, and chaff motes.
  */
@@ -346,6 +353,7 @@ export class ParticleSystem {
     } = options;
 
     for (let i = 0; i < count; i++) {
+      if (this.particles.length >= MAX_PARTICLES) break;
       const angle = angleMin + Math.random() * (angleMax - angleMin);
       const speed = speedMin + Math.random() * (speedMax - speedMin);
       const life = lifeMin + Math.random() * (lifeMax - lifeMin);
@@ -364,16 +372,20 @@ export class ParticleSystem {
   }
 
   update(dt) {
-    for (let i = this.particles.length - 1; i >= 0; i--) {
+    let i = 0;
+    while (i < this.particles.length) {
       const p = this.particles[i];
       p.life -= dt;
       if (p.life <= 0) {
-        this.particles.splice(i, 1);
+        // O(1) swap-and-pop avoids array shifting
+        this.particles[i] = this.particles[this.particles.length - 1];
+        this.particles.pop();
         continue;
       }
       p.vy += p.gravity * dt;
       p.x += p.vx * dt;
       p.y += p.vy * dt;
+      i++;
     }
   }
 

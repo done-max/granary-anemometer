@@ -58,12 +58,16 @@ class GranaryAnemometerGame {
 
     this.saveData = this._loadSave();
     this.touchEnabled = "ontouchstart" in window || navigator.maxTouchPoints > 0;
+    this.worldScale = 1;
+    this._lastHudKey = "";
     this._applyAudioSettings();
 
     this._cacheUI();
     this._bindUI();
     this._resize();
-    window.addEventListener("resize", () => this._resize());
+    this._onResize = () => this._resize();
+    window.addEventListener("resize", this._onResize);
+    window.addEventListener("orientationchange", this._onResize);
 
     this.loadLevel(0, false);
     this._setState(GAME_STATES.MENU);
@@ -342,6 +346,25 @@ class GranaryAnemometerGame {
         this._handleRotorInteract();
       }
     };
+
+    // Mouse / tap directly on a nearby Anemometer Gauge to rotate it
+    this.canvas.addEventListener("pointerdown", (e) => {
+      if (this.state !== GAME_STATES.PLAYING || this.completingTimer > 0) return;
+      const rect = this.canvas.getBoundingClientRect();
+      const worldX = (e.clientX - rect.left) / this.worldScale + this.renderer.camera.x;
+      const worldY = (e.clientY - rect.top) / this.worldScale + this.renderer.camera.y;
+      const clickedNearGauge = this.gauges.some(
+        (g) =>
+          g.playerNear &&
+          worldX >= g.x - 24 &&
+          worldX <= g.x + g.w + 24 &&
+          worldY >= g.y - 40 &&
+          worldY <= g.y + g.h + 16
+      );
+      if (clickedNearGauge) {
+        this._handleRotorInteract();
+      }
+    });
   }
 
   _fadeTransition(action) {
@@ -373,11 +396,15 @@ class GranaryAnemometerGame {
 
   _resize() {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    this.viewW = window.innerWidth;
-    this.viewH = window.innerHeight;
-    this.canvas.width = Math.floor(this.viewW * dpr);
-    this.canvas.height = Math.floor(this.viewH * dpr);
-    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const cssW = window.innerWidth;
+    const cssH = window.innerHeight;
+    // Scale world cleanly for mobile portrait/landscape and large desktops
+    this.worldScale = Math.max(0.56, Math.min(1.18, Math.min(cssW / 980, cssH / 640)));
+    this.viewW = cssW / this.worldScale;
+    this.viewH = cssH / this.worldScale;
+    this.canvas.width = Math.floor(cssW * dpr);
+    this.canvas.height = Math.floor(cssH * dpr);
+    this.ctx.setTransform(dpr * this.worldScale, 0, 0, dpr * this.worldScale, 0, 0);
   }
 
   _setState(nextState) {
@@ -514,6 +541,7 @@ class GranaryAnemometerGame {
     this.elapsedTime = 0;
 
     this.renderer.resetCamera(this.player, lvl, this.viewW, this.viewH);
+    this._lastHudKey = "";
     if (resetHUD) {
       this.ui.hudObjectiveText.textContent = lvl.subtitle;
       this._updateHUD();
@@ -522,6 +550,11 @@ class GranaryAnemometerGame {
 
   _updateHUD() {
     const calibratedCount = this.gauges.filter((g) => g.calibrated).length;
+    const sec = Math.floor(this.elapsedTime);
+    const hudKey = `${this.level.id}_${calibratedCount}_${this.movesLeft}_${this.hearts}_${sec}`;
+    if (hudKey === this._lastHudKey) return;
+    this._lastHudKey = hudKey;
+
     this.ui.hudLevelName.textContent = `${String(this.level.id).padStart(2, "0")} · ${this.level.name}`;
     this.ui.hudGauges.textContent = `${calibratedCount} / ${this.gauges.length} Gauges`;
     this.ui.hudGaugeChips.innerHTML = this.gauges
