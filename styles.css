@@ -262,6 +262,7 @@ body {
 .level-tile.locked:hover {
   transform: none;
   background: rgba(31, 36, 43, 0.85);
+  border-color: rgba(255, 255, 255, 0.14);
 }
 
 .settings-list {
@@ -467,6 +468,8 @@ h2 {
 .btn.small {
   padding: 8px 12px;
   font-size: 12px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .btn-primary {
@@ -647,8 +650,11 @@ h2 {
     font-size: 19px;
   }
   .touch-rotate-btn {
-    width: 72px;
+    width: auto;
+    min-width: 78px;
+    padding: 0 10px;
     height: 56px;
+    font-size: 11px;
   }
   .touch-jump-btn {
     width: 76px;

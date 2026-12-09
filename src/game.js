@@ -555,8 +555,9 @@ class GranaryAnemometerGame {
     if (hudKey === this._lastHudKey) return;
     this._lastHudKey = hudKey;
 
+    const gaugeWord = this.gauges.length === 1 ? "Gauge" : "Gauges";
     this.ui.hudLevelName.textContent = `${String(this.level.id).padStart(2, "0")} · ${this.level.name}`;
-    this.ui.hudGauges.textContent = `${calibratedCount} / ${this.gauges.length} Gauges`;
+    this.ui.hudGauges.textContent = `${calibratedCount} / ${this.gauges.length} ${gaugeWord}`;
     this.ui.hudGaugeChips.innerHTML = this.gauges
       .map((g) => `<span class="gauge-chip ${g.calibrated ? "done" : ""}" title="${g.label}: ${g.targetKnots} kn"></span>`)
       .join("");
