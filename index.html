@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>GRANARY ANEMOMETER — 2D Industrial-Farm Platformer</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="game-shell">
+    <canvas id="game-canvas"></canvas>
+
+    <!-- In-Game HUD -->
+    <div id="hud" class="hidden" aria-label="Game HUD">
+      <div class="hud-left">
+        <div class="hud-pill level-badge">
+          <span class="hud-label">TOWER SECTOR</span>
+          <span id="hud-level-name">01 · Dawn Silos</span>
+        </div>
+        <div class="hud-pill gauge-badge">
+          <span class="gauge-icon" aria-hidden="true">◎</span>
+          <span id="hud-gauges">0 / 2 Gauges</span>
+        </div>
+        <div class="hud-pill hearts-badge" id="hud-hearts" aria-label="Integrity">
+          ♥♥♥
+        </div>
+      </div>
+      <div class="hud-right">
+        <div class="hud-pill timer-badge">
+          <span id="hud-timer">00:00</span>
+        </div>
+        <button id="btn-touch-toggle" class="hud-btn" title="Toggle Touch Controls" aria-label="Toggle Touch Controls">🎮</button>
+        <button id="btn-mute" class="hud-btn" title="Toggle Sound" aria-label="Toggle Sound">🔊</button>
+        <button id="btn-restart-hud" class="hud-btn" title="Restart Level (R)" aria-label="Restart Level">↻</button>
+        <button id="btn-pause" class="hud-btn" title="Pause (Esc)" aria-label="Pause">⏸</button>
+      </div>
+    </div>
+
+    <!-- Mobile / Touch Controls -->
+    <div id="touch-controls" class="hidden" aria-label="Touch Controls">
+      <div class="touch-dpad">
+        <button id="touch-left" class="touch-btn" aria-label="Move Left">◀</button>
+        <button id="touch-right" class="touch-btn" aria-label="Move Right">▶</button>
+      </div>
+      <div class="touch-actions">
+        <button id="touch-jump" class="touch-btn touch-jump-btn" aria-label="Jump">JUMP</button>
+      </div>
+    </div>
+
+    <!-- Main Menu -->
+    <div id="screen-menu" class="overlay-screen">
+      <div class="menu-card">
+        <div class="brand-tag">WIND CALIBRATION PROTOCOL</div>
+        <h1 class="game-title">GRANARY <span>ANEMOMETER</span></h1>
+        <p class="game-subtitle">
+          Scale massive grain silos, ride moving auger hoppers, harness chute updrafts, and calibrate every anemometer gauge across 10 industrial-farm sectors.
+        </p>
+        <div class="menu-actions">
+          <button id="btn-play" class="btn btn-primary">PLAY SECTOR 1</button>
+          <button id="btn-level-select" class="btn btn-secondary">LEVEL SELECT (10)</button>
+          <button id="btn-controls" class="btn btn-ghost">HOW TO PLAY</button>
+        </div>
+        <div class="menu-footer">
+          <span id="menu-progress">0 / 10 Sectors Calibrated</span>
+          <button id="btn-menu-mute" class="btn-inline">Sound: ON</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Level Select -->
+    <div id="screen-levels" class="overlay-screen hidden">
+      <div class="menu-card wide-card">
+        <div class="card-header">
+          <div>
+            <div class="brand-tag">SECTOR DIRECTORY</div>
+            <h2>Select Tower Sector</h2>
+          </div>
+          <button id="btn-levels-back" class="btn btn-ghost small">← BACK</button>
+        </div>
+        <div id="level-grid" class="level-grid"></div>
+      </div>
+    </div>
+
+    <!-- How To Play -->
+    <div id="screen-controls" class="overlay-screen hidden">
+      <div class="menu-card">
+        <div class="card-header">
+          <div>
+            <div class="brand-tag">FIELD MANUAL</div>
+            <h2>How To Play</h2>
+          </div>
+          <button id="btn-controls-back" class="btn btn-ghost small">← BACK</button>
+        </div>
+        <div class="manual-grid">
+          <div class="manual-item">
+            <strong>Move</strong>
+            <span>A / D or ← / →</span>
+          </div>
+          <div class="manual-item">
+            <strong>Jump (Hold for higher)</strong>
+            <span>W, Space, or ↑</span>
+          </div>
+          <div class="manual-item">
+            <strong>Restart / Pause</strong>
+            <span>R to Restart · Esc / P to Pause</span>
+          </div>
+          <div class="manual-item">
+            <strong>Objective</strong>
+            <span>Reach every spinning Anemometer Gauge to lock in wind calibration. Hit Chute Valves to open wind updrafts!</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Pause Menu -->
+    <div id="screen-pause" class="overlay-screen hidden">
+      <div class="menu-card compact-card">
+        <div class="brand-tag">SYSTEM PAUSED</div>
+        <h2>Calibration On Hold</h2>
+        <div class="menu-actions">
+          <button id="btn-resume" class="btn btn-primary">RESUME</button>
+          <button id="btn-pause-restart" class="btn btn-secondary">RESTART SECTOR</button>
+          <button id="btn-pause-levels" class="btn btn-ghost">LEVEL SELECT</button>
+          <button id="btn-pause-menu" class="btn btn-ghost">MAIN MENU</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Victory Screen -->
+    <div id="screen-victory" class="overlay-screen hidden">
+      <div class="menu-card compact-card">
+        <div class="brand-tag victory-tag">ALL GAUGES LOCKED</div>
+        <h2 id="victory-title">Sector Calibrated!</h2>
+        <div id="victory-stars" class="stars-display">★★★</div>
+        <div class="stats-row">
+          <div class="stat-box">
+            <span class="stat-label">TIME</span>
+            <span id="victory-time" class="stat-value">00:00</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">INTEGRITY</span>
+            <span id="victory-hearts" class="stat-value">3 / 3</span>
+          </div>
+        </div>
+        <div class="menu-actions">
+          <button id="btn-next-level" class="btn btn-primary">NEXT SECTOR →</button>
+          <button id="btn-victory-replay" class="btn btn-secondary">REPLAY SECTOR</button>
+          <button id="btn-victory-levels" class="btn btn-ghost">LEVEL SELECT</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Defeat Screen -->
+    <div id="screen-defeat" class="overlay-screen hidden">
+      <div class="menu-card compact-card">
+        <div class="brand-tag defeat-tag">CALIBRATION FAILED</div>
+        <h2>System Integrity Lost</h2>
+        <p id="defeat-reason" class="game-subtitle">You fell into the deep grain pit.</p>
+        <div class="menu-actions">
+          <button id="btn-defeat-retry" class="btn btn-primary">RETRY SECTOR</button>
+          <button id="btn-defeat-levels" class="btn btn-secondary">LEVEL SELECT</button>
+          <button id="btn-defeat-menu" class="btn btn-ghost">MAIN MENU</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="src/game.js"></script>
+</body>
+</html>
