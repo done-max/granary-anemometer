@@ -18,9 +18,9 @@ import {
 import { WorldRenderer } from "./renderer.js";
 import { LEVELS } from "./levels.js";
 
-const STORAGE_KEY = "silo_shift_progress_v1";
+const STORAGE_KEY = "granary_anemometer_save_v2";
 
-class SiloShiftGame {
+class GranaryAnemometerGame {
   constructor() {
     this.canvas = document.getElementById("game-canvas");
     this.ctx = this.canvas.getContext("2d");
@@ -33,6 +33,7 @@ class SiloShiftGame {
     this.player = new Player(80, 560);
 
     this.state = GAME_STATES.MENU;
+    this.settingsReturnState = GAME_STATES.MENU;
     this.currentLevelIndex = 0;
     this.elapsedTime = 0;
     this.hearts = 3;
@@ -40,6 +41,7 @@ class SiloShiftGame {
     this.movesLeft = 6;
     this.maxMoves = 6;
     this.toastTimer = 0;
+    this.completingTimer = 0;
     this.lastSafePos = { x: 80, y: 560 };
 
     this.platforms = [];
@@ -52,17 +54,17 @@ class SiloShiftGame {
     this.valves = [];
     this.vents = [];
     this.gauges = [];
+    this.prevWarnSet = new Set();
 
-    this.progress = this._loadProgress();
+    this.saveData = this._loadSave();
     this.touchEnabled = "ontouchstart" in window || navigator.maxTouchPoints > 0;
-    this.muted = false;
+    this._applyAudioSettings();
 
     this._cacheUI();
     this._bindUI();
     this._resize();
     window.addEventListener("resize", () => this._resize());
 
-    // Load sector 1 in background for scenic menu backdrop
     this.loadLevel(0, false);
     this._setState(GAME_STATES.MENU);
     this._renderLevelGrid();
@@ -72,11 +74,56 @@ class SiloShiftGame {
     requestAnimationFrame((t) => this._loop(t));
   }
 
+  _defaultSave() {
+    return {
+      maxUnlocked: 1,
+      levels: {},
+      settings: { musicVol: 0.55, sfxVol: 0.75, muted: false },
+    };
+  }
+
+  _loadSave() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return this._defaultSave();
+      const parsed = JSON.parse(raw);
+      return {
+        maxUnlocked: Math.max(1, Math.min(LEVELS.length, parsed.maxUnlocked || 1)),
+        levels: parsed.levels || {},
+        settings: {
+          musicVol: parsed.settings?.musicVol ?? 0.55,
+          sfxVol: parsed.settings?.sfxVol ?? 0.75,
+          muted: Boolean(parsed.settings?.muted),
+        },
+      };
+    } catch {
+      return this._defaultSave();
+    }
+  }
+
+  _persistSave() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(this.saveData));
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  _applyAudioSettings() {
+    const s = this.saveData.settings;
+    audio.setMusicVolume(s.musicVol);
+    audio.setSfxVolume(s.sfxVol);
+    audio.setMuted(s.muted);
+  }
+
   _cacheUI() {
     this.ui = {
       hud: document.getElementById("hud"),
+      hudObjective: document.getElementById("hud-objective"),
+      hudObjectiveText: document.getElementById("hud-objective-text"),
       hudLevelName: document.getElementById("hud-level-name"),
       hudGauges: document.getElementById("hud-gauges"),
+      hudGaugeChips: document.getElementById("hud-gauge-chips"),
       hudMoves: document.getElementById("hud-moves"),
       hudMovesPill: document.getElementById("hud-moves-pill"),
       hudHearts: document.getElementById("hud-hearts"),
@@ -85,37 +132,64 @@ class SiloShiftGame {
       touchControls: document.getElementById("touch-controls"),
       menu: document.getElementById("screen-menu"),
       levels: document.getElementById("screen-levels"),
+      settings: document.getElementById("screen-settings"),
       controls: document.getElementById("screen-controls"),
       pause: document.getElementById("screen-pause"),
       victory: document.getElementById("screen-victory"),
       defeat: document.getElementById("screen-defeat"),
+      campaign: document.getElementById("screen-campaign"),
+      fade: document.getElementById("screen-fade"),
       levelGrid: document.getElementById("level-grid"),
       menuProgress: document.getElementById("menu-progress"),
+      btnPlay: document.getElementById("btn-play"),
       btnMenuMute: document.getElementById("btn-menu-mute"),
       btnMute: document.getElementById("btn-mute"),
+      sliderMusic: document.getElementById("slider-music"),
+      sliderSfx: document.getElementById("slider-sfx"),
+      btnSettingsMute: document.getElementById("btn-settings-mute"),
+      btnSettingsTouch: document.getElementById("btn-settings-touch"),
       victoryTitle: document.getElementById("victory-title"),
       victoryStars: document.getElementById("victory-stars"),
       victoryTime: document.getElementById("victory-time"),
       victoryHearts: document.getElementById("victory-hearts"),
+      victoryScore: document.getElementById("victory-score"),
+      victoryBest: document.getElementById("victory-best"),
       victoryBonus: document.getElementById("victory-bonus"),
       btnNextLevel: document.getElementById("btn-next-level"),
       defeatReason: document.getElementById("defeat-reason"),
+      campaignStars: document.getElementById("campaign-stars"),
+      campaignScore: document.getElementById("campaign-score"),
     };
   }
 
   _bindUI() {
-    const unlock = () => audio.unlock();
+    const unlock = () => {
+      audio.unlock();
+      if (this.state === GAME_STATES.PLAYING) {
+        audio.startMusic("game");
+      } else {
+        audio.startMusic("menu");
+      }
+    };
 
-    document.getElementById("btn-play").addEventListener("click", () => {
+    this.ui.btnPlay.addEventListener("click", () => {
       unlock();
       audio.click();
-      this.startLevel(0);
+      const targetIdx = Math.min(LEVELS.length - 1, this.saveData.maxUnlocked - 1);
+      this._fadeTransition(() => this.startLevel(targetIdx));
     });
     document.getElementById("btn-level-select").addEventListener("click", () => {
       unlock();
       audio.click();
       this._renderLevelGrid();
       this._setState(GAME_STATES.LEVEL_SELECT);
+    });
+    document.getElementById("btn-settings").addEventListener("click", () => {
+      unlock();
+      audio.click();
+      this.settingsReturnState = GAME_STATES.MENU;
+      this._syncSettingsUI();
+      this._setState(GAME_STATES.SETTINGS);
     });
     document.getElementById("btn-controls").addEventListener("click", () => {
       unlock();
@@ -126,6 +200,10 @@ class SiloShiftGame {
       audio.click();
       this._setState(GAME_STATES.MENU);
     });
+    document.getElementById("btn-settings-back").addEventListener("click", () => {
+      audio.click();
+      this._setState(this.settingsReturnState);
+    });
     document.getElementById("btn-controls-back").addEventListener("click", () => {
       audio.click();
       this._setState(GAME_STATES.MENU);
@@ -134,7 +212,7 @@ class SiloShiftGame {
     document.getElementById("btn-pause").addEventListener("click", () => this.togglePause());
     document.getElementById("btn-restart-hud").addEventListener("click", () => {
       audio.click();
-      this.startLevel(this.currentLevelIndex);
+      this._fadeTransition(() => this.startLevel(this.currentLevelIndex));
     });
     document.getElementById("btn-resume").addEventListener("click", () => {
       audio.click();
@@ -142,7 +220,13 @@ class SiloShiftGame {
     });
     document.getElementById("btn-pause-restart").addEventListener("click", () => {
       audio.click();
-      this.startLevel(this.currentLevelIndex);
+      this._fadeTransition(() => this.startLevel(this.currentLevelIndex));
+    });
+    document.getElementById("btn-pause-settings").addEventListener("click", () => {
+      audio.click();
+      this.settingsReturnState = GAME_STATES.PAUSED;
+      this._syncSettingsUI();
+      this._setState(GAME_STATES.SETTINGS);
     });
     document.getElementById("btn-pause-levels").addEventListener("click", () => {
       audio.click();
@@ -151,22 +235,21 @@ class SiloShiftGame {
     });
     document.getElementById("btn-pause-menu").addEventListener("click", () => {
       audio.click();
-      this._setState(GAME_STATES.MENU);
+      this._fadeTransition(() => this._setState(GAME_STATES.MENU));
     });
 
-    document.getElementById("btn-next-level").addEventListener("click", () => {
+    this.ui.btnNextLevel.addEventListener("click", () => {
       audio.click();
       const next = this.currentLevelIndex + 1;
       if (next < LEVELS.length) {
-        this.startLevel(next);
+        this._fadeTransition(() => this.startLevel(next));
       } else {
-        this._renderLevelGrid();
-        this._setState(GAME_STATES.LEVEL_SELECT);
+        this._showCampaignComplete();
       }
     });
     document.getElementById("btn-victory-replay").addEventListener("click", () => {
       audio.click();
-      this.startLevel(this.currentLevelIndex);
+      this._fadeTransition(() => this.startLevel(this.currentLevelIndex));
     });
     document.getElementById("btn-victory-levels").addEventListener("click", () => {
       audio.click();
@@ -176,7 +259,7 @@ class SiloShiftGame {
 
     document.getElementById("btn-defeat-retry").addEventListener("click", () => {
       audio.click();
-      this.startLevel(this.currentLevelIndex);
+      this._fadeTransition(() => this.startLevel(this.currentLevelIndex));
     });
     document.getElementById("btn-defeat-levels").addEventListener("click", () => {
       audio.click();
@@ -185,22 +268,63 @@ class SiloShiftGame {
     });
     document.getElementById("btn-defeat-menu").addEventListener("click", () => {
       audio.click();
-      this._setState(GAME_STATES.MENU);
+      this._fadeTransition(() => this._setState(GAME_STATES.MENU));
+    });
+
+    document.getElementById("btn-campaign-levels").addEventListener("click", () => {
+      audio.click();
+      this._renderLevelGrid();
+      this._setState(GAME_STATES.LEVEL_SELECT);
+    });
+    document.getElementById("btn-campaign-replay").addEventListener("click", () => {
+      audio.click();
+      this._fadeTransition(() => this.startLevel(0));
+    });
+    document.getElementById("btn-campaign-menu").addEventListener("click", () => {
+      audio.click();
+      this._fadeTransition(() => this._setState(GAME_STATES.MENU));
     });
 
     const toggleMute = () => {
       unlock();
-      this.muted = !this.muted;
-      audio.setMuted(this.muted);
-      this.ui.btnMute.textContent = this.muted ? "🔇" : "🔊";
-      this.ui.btnMenuMute.textContent = this.muted ? "Sound: OFF" : "Sound: ON";
+      this.saveData.settings.muted = !this.saveData.settings.muted;
+      this._applyAudioSettings();
+      this._persistSave();
+      this._syncSettingsUI();
     };
     this.ui.btnMute.addEventListener("click", toggleMute);
     this.ui.btnMenuMute.addEventListener("click", toggleMute);
+    this.ui.btnSettingsMute.addEventListener("click", toggleMute);
 
-    document.getElementById("btn-touch-toggle").addEventListener("click", () => {
+    this.ui.sliderMusic.addEventListener("input", (e) => {
+      unlock();
+      this.saveData.settings.musicVol = Number(e.target.value) / 100;
+      this._applyAudioSettings();
+      this._persistSave();
+    });
+    this.ui.sliderSfx.addEventListener("input", (e) => {
+      unlock();
+      this.saveData.settings.sfxVol = Number(e.target.value) / 100;
+      this._applyAudioSettings();
+      this._persistSave();
+      audio.click();
+    });
+
+    const toggleTouch = () => {
       this.touchEnabled = !this.touchEnabled;
       this._syncTouchVisibility();
+      this._syncSettingsUI();
+    };
+    document.getElementById("btn-touch-toggle").addEventListener("click", toggleTouch);
+    this.ui.btnSettingsTouch.addEventListener("click", toggleTouch);
+
+    document.getElementById("btn-reset-progress").addEventListener("click", () => {
+      this.saveData.maxUnlocked = 1;
+      this.saveData.levels = {};
+      this._persistSave();
+      this._renderLevelGrid();
+      this._syncMenuSummary();
+      audio.click();
     });
 
     this.input.onPausePressed = () => {
@@ -209,15 +333,42 @@ class SiloShiftGame {
       }
     };
     this.input.onRestartPressed = () => {
-      if (this.state === GAME_STATES.PLAYING) {
-        this.startLevel(this.currentLevelIndex);
+      if (this.state === GAME_STATES.PLAYING && this.completingTimer <= 0) {
+        this._fadeTransition(() => this.startLevel(this.currentLevelIndex));
       }
     };
     this.input.onInteractPressed = () => {
-      if (this.state === GAME_STATES.PLAYING) {
+      if (this.state === GAME_STATES.PLAYING && this.completingTimer <= 0) {
         this._handleRotorInteract();
       }
     };
+  }
+
+  _fadeTransition(action) {
+    this.ui.fade.classList.add("active");
+    setTimeout(() => {
+      action();
+      requestAnimationFrame(() => {
+        this.ui.fade.classList.remove("active");
+      });
+    }, 220);
+  }
+
+  _syncSettingsUI() {
+    const s = this.saveData.settings;
+    this.ui.sliderMusic.value = Math.round(s.musicVol * 100);
+    this.ui.sliderSfx.value = Math.round(s.sfxVol * 100);
+    this.ui.btnMute.textContent = s.muted ? "🔇" : "🔊";
+    this.ui.btnMenuMute.textContent = s.muted ? "Sound: OFF" : "Sound: ON";
+    this.ui.btnSettingsMute.textContent = s.muted ? "MUTED" : "UNMUTED";
+    this.ui.btnSettingsTouch.textContent = this.touchEnabled ? "ON" : "OFF";
+  }
+
+  _syncMenuSummary() {
+    const completed = Object.keys(this.saveData.levels).length;
+    this.ui.menuProgress.textContent = `${completed} / ${LEVELS.length} Sectors Calibrated`;
+    const nextSector = Math.min(LEVELS.length, this.saveData.maxUnlocked);
+    this.ui.btnPlay.textContent = nextSector > 1 ? `CONTINUE SECTOR ${nextSector}` : "PLAY SECTOR 1";
   }
 
   _resize() {
@@ -229,43 +380,34 @@ class SiloShiftGame {
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
-  _loadProgress() {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      return raw ? JSON.parse(raw) : {};
-    } catch {
-      return {};
-    }
-  }
-
-  _saveProgress() {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(this.progress));
-    } catch {
-      // Ignore storage errors in restricted contexts
-    }
-  }
-
   _setState(nextState) {
     this.state = nextState;
     const screens = [
       this.ui.menu,
       this.ui.levels,
+      this.ui.settings,
       this.ui.controls,
       this.ui.pause,
       this.ui.victory,
       this.ui.defeat,
+      this.ui.campaign,
     ];
     for (const s of screens) s.classList.add("hidden");
 
-    this.ui.hud.classList.toggle("hidden", nextState !== GAME_STATES.PLAYING && nextState !== GAME_STATES.PAUSED);
+    const showHud = nextState === GAME_STATES.PLAYING || nextState === GAME_STATES.PAUSED;
+    this.ui.hud.classList.toggle("hidden", !showHud);
+    this.ui.hudObjective.classList.toggle("hidden", nextState !== GAME_STATES.PLAYING);
 
     if (nextState === GAME_STATES.MENU) {
       this.ui.menu.classList.remove("hidden");
-      const completed = Object.keys(this.progress).length;
-      this.ui.menuProgress.textContent = `${completed} / ${LEVELS.length} Sectors Calibrated`;
+      this._syncMenuSummary();
+      this._syncSettingsUI();
+      audio.startMusic("menu");
     } else if (nextState === GAME_STATES.LEVEL_SELECT) {
       this.ui.levels.classList.remove("hidden");
+      audio.startMusic("menu");
+    } else if (nextState === GAME_STATES.SETTINGS) {
+      this.ui.settings.classList.remove("hidden");
     } else if (nextState === GAME_STATES.CONTROLS) {
       this.ui.controls.classList.remove("hidden");
     } else if (nextState === GAME_STATES.PAUSED) {
@@ -274,6 +416,10 @@ class SiloShiftGame {
       this.ui.victory.classList.remove("hidden");
     } else if (nextState === GAME_STATES.DEFEAT) {
       this.ui.defeat.classList.remove("hidden");
+    } else if (nextState === GAME_STATES.CAMPAIGN_COMPLETE) {
+      this.ui.campaign.classList.remove("hidden");
+    } else if (nextState === GAME_STATES.PLAYING) {
+      audio.startMusic("game");
     }
 
     this._syncTouchVisibility();
@@ -287,23 +433,34 @@ class SiloShiftGame {
   _renderLevelGrid() {
     this.ui.levelGrid.innerHTML = "";
     LEVELS.forEach((lvl, idx) => {
-      const record = this.progress[lvl.id];
+      const unlocked = lvl.id <= this.saveData.maxUnlocked;
+      const record = this.saveData.levels[lvl.id];
       const tile = document.createElement("button");
-      tile.className = `level-tile ${record ? "completed" : ""}`;
-      const stars = record ? "★".repeat(record.stars) + "☆".repeat(3 - record.stars) : "☆☆☆";
+      tile.className = `level-tile ${record ? "completed" : ""} ${!unlocked ? "locked" : ""}`;
+      tile.disabled = !unlocked;
+      const stars = !unlocked
+        ? "🔒 LOCKED"
+        : record
+        ? "★".repeat(record.stars) + "☆".repeat(3 - record.stars)
+        : "☆☆☆";
+      const meta = record
+        ? `Best: ${record.bestScore} pts · ${this._formatTime(record.bestTime)}`
+        : `${lvl.gauges.length} Gauges · Budget ${lvl.moveBudget}`;
       tile.innerHTML = `
         <div class="level-tile-top">
           <span>SECTOR ${String(lvl.id).padStart(2, "0")}</span>
           <span>${stars}</span>
         </div>
         <div class="level-tile-name">${lvl.name}</div>
-        <div class="level-tile-meta">${lvl.gauges.length} Gauges · Par ${lvl.parTime}s</div>
+        <div class="level-tile-meta">${meta}</div>
       `;
-      tile.addEventListener("click", () => {
-        audio.unlock();
-        audio.click();
-        this.startLevel(idx);
-      });
+      if (unlocked) {
+        tile.addEventListener("click", () => {
+          audio.unlock();
+          audio.click();
+          this._fadeTransition(() => this.startLevel(idx));
+        });
+      }
       this.ui.levelGrid.appendChild(tile);
     });
   }
@@ -343,6 +500,7 @@ class SiloShiftGame {
     this.valves = (lvl.valves || []).map((v) => new ChuteValve(v));
     this.vents = (lvl.vents || []).map((v) => new SteamVent(v));
     this.gauges = lvl.gauges.map((g) => new AnemometerGauge(g));
+    this.prevWarnSet.clear();
 
     this.particles.clear();
     this.player.reset(lvl.spawn.x, lvl.spawn.y);
@@ -351,11 +509,13 @@ class SiloShiftGame {
     this.movesLeft = lvl.moveBudget ?? 8;
     this.maxMoves = this.movesLeft;
     this.toastTimer = 0;
+    this.completingTimer = 0;
     this.ui.hudToast?.classList.add("hidden");
     this.elapsedTime = 0;
 
     this.renderer.resetCamera(this.player, lvl, this.viewW, this.viewH);
     if (resetHUD) {
+      this.ui.hudObjectiveText.textContent = lvl.subtitle;
       this._updateHUD();
     }
   }
@@ -364,6 +524,9 @@ class SiloShiftGame {
     const calibratedCount = this.gauges.filter((g) => g.calibrated).length;
     this.ui.hudLevelName.textContent = `${String(this.level.id).padStart(2, "0")} · ${this.level.name}`;
     this.ui.hudGauges.textContent = `${calibratedCount} / ${this.gauges.length} Gauges`;
+    this.ui.hudGaugeChips.innerHTML = this.gauges
+      .map((g) => `<span class="gauge-chip ${g.calibrated ? "done" : ""}" title="${g.label}: ${g.targetKnots} kn"></span>`)
+      .join("");
     this.ui.hudMoves.textContent = `${this.movesLeft} / ${this.maxMoves}`;
     this.ui.hudMovesPill.classList.toggle("low-budget", this.movesLeft <= 2);
     this.ui.hudHearts.textContent = "♥".repeat(this.hearts) + "♡".repeat(this.maxHearts - this.hearts);
@@ -387,8 +550,11 @@ class SiloShiftGame {
         this.accumulator -= PHYSICS.fixedDt;
       }
       this._updateHUD();
-    } else if (this.state === GAME_STATES.MENU || this.state === GAME_STATES.LEVEL_SELECT) {
-      // Keep ambient rotors/clouds alive behind menus
+    } else if (
+      this.state === GAME_STATES.MENU ||
+      this.state === GAME_STATES.LEVEL_SELECT ||
+      this.state === GAME_STATES.SETTINGS
+    ) {
       for (const g of this.gauges) g.update(rawDt);
       for (const u of this.updrafts) u.update(rawDt);
       this.renderer.update(rawDt, this.player, this.level, this.viewW, this.viewH);
@@ -410,6 +576,17 @@ class SiloShiftGame {
   }
 
   _fixedUpdate(dt) {
+    if (this.completingTimer > 0) {
+      this.completingTimer -= dt;
+      for (const g of this.gauges) g.update(dt);
+      this.particles.update(dt);
+      this.renderer.update(dt, this.player, this.level, this.viewW, this.viewH);
+      if (this.completingTimer <= 0) {
+        this._finishVictory();
+      }
+      return;
+    }
+
     this.elapsedTime += dt;
     this.input.update(dt, PHYSICS.jumpBufferTime);
 
@@ -420,7 +597,15 @@ class SiloShiftGame {
     for (const mac of this.machinery) mac.update(dt);
     for (const u of this.updrafts) u.update(dt);
     for (const v of this.valves) v.update(dt);
-    for (const vent of this.vents) vent.update(dt);
+    for (const vent of this.vents) {
+      vent.update(dt);
+      if (vent.warning && !this.prevWarnSet.has(vent)) {
+        this.prevWarnSet.add(vent);
+        audio.hazardWarn();
+      } else if (!vent.warning) {
+        this.prevWarnSet.delete(vent);
+      }
+    }
     for (const g of this.gauges) g.update(dt);
 
     if (this.toastTimer > 0) {
@@ -449,7 +634,6 @@ class SiloShiftGame {
       },
     });
 
-    // Clamp player within horizontal level bounds
     if (this.player.x < 0) {
       this.player.x = 0;
       this.player.vx = 0;
@@ -458,7 +642,6 @@ class SiloShiftGame {
       this.player.vx = 0;
     }
 
-    // Track last safe grounded spot on static non-temporary platforms
     if (
       this.player.grounded &&
       this.player.ridingPlatform &&
@@ -470,13 +653,11 @@ class SiloShiftGame {
       this.lastSafePos.y = this.player.y;
     }
 
-    // Track proximity to Anemometer Gauges for interactive [E] rotor adjustment
     for (const g of this.gauges) {
       const expanded = { x: g.x - 16, y: g.y - 12, w: g.w + 32, h: g.h + 24 };
       g.playerNear = rectsOverlap(this.player, expanded);
     }
 
-    // Check Chute Diverter Valves (unlocks wind updrafts or blocked silo passages)
     for (const valve of this.valves) {
       if (!valve.activated && rectsOverlap(this.player, valve)) {
         valve.activated = true;
@@ -502,7 +683,6 @@ class SiloShiftGame {
       }
     }
 
-    // Check Steam Vent & Rotating Machinery hazards
     if (this.player.invulnTimer <= 0) {
       for (const vent of this.vents) {
         if (vent.active && rectsOverlap(this.player, vent)) {
@@ -520,25 +700,23 @@ class SiloShiftGame {
       }
     }
 
-    // Check Pitfall
     if (this.player.y > this.level.height + 80) {
       this._damagePlayer("You fell into the deep grain pit.", false);
     }
 
-    // Check Victory (all gauges calibrated)
-    if (this.gauges.every((g) => g.calibrated)) {
-      this._triggerVictory();
-    }
-
-    this.player.updateAnimation(dt, (x, y, count) => {
-      this.particles.spawn(x, y, count, {
-        color: PALETTE.cream,
-        speedMin: 15,
-        speedMax: 45,
-        sizeMin: 2,
-        sizeMax: 3.5,
-      });
-    });
+    this.player.updateAnimation(
+      dt,
+      (x, y, count) => {
+        this.particles.spawn(x, y, count, {
+          color: PALETTE.cream,
+          speedMin: 15,
+          speedMax: 45,
+          sizeMin: 2,
+          sizeMax: 3.5,
+        });
+      },
+      () => audio.footstep()
+    );
     this.particles.update(dt);
     this.renderer.update(dt, this.player, this.level, this.viewW, this.viewH);
   }
@@ -562,7 +740,6 @@ class SiloShiftGame {
       this.player.vy = -340;
       this.player.vx = -this.player.facing * 220;
     } else {
-      // Respawn at last safe platform
       this.player.x = this.lastSafePos.x;
       this.player.y = this.lastSafePos.y - 6;
       this.player.vx = 0;
@@ -570,27 +747,66 @@ class SiloShiftGame {
     }
   }
 
-  _triggerVictory() {
+  _beginLevelCompletion() {
+    this.completingTimer = 0.7;
     audio.victory();
-    const stars = this.hearts === 3 && this.elapsedTime <= this.level.parTime ? 3 : this.hearts >= 2 ? 2 : 1;
-    const prev = this.progress[this.level.id];
-    if (!prev || stars > prev.stars || this.elapsedTime < prev.bestTime) {
-      this.progress[this.level.id] = {
-        stars: Math.max(stars, prev?.stars || 0),
-        bestTime: prev ? Math.min(this.elapsedTime, prev.bestTime) : this.elapsedTime,
-      };
-      this._saveProgress();
+    this._showToast("ALL TOWERS CALIBRATED!");
+    for (const g of this.gauges) {
+      this.particles.spawn(g.x + g.w * 0.5, g.y + 20, 18, {
+        color: PALETTE.gold,
+        speedMin: 60,
+        speedMax: 180,
+        angleMin: -Math.PI,
+        angleMax: Math.PI,
+        gravity: 140,
+      });
     }
+  }
 
+  _finishVictory() {
     const moveBonus = this.movesLeft * 100;
+    const timeBonus = Math.max(0, Math.round((this.level.parTime - this.elapsedTime) * 15));
+    const score = 500 + this.hearts * 150 + moveBonus + timeBonus;
+    const stars = this.hearts === 3 && this.elapsedTime <= this.level.parTime ? 3 : this.hearts >= 2 ? 2 : 1;
+
+    const prev = this.saveData.levels[this.level.id];
+    const bestScore = Math.max(score, prev?.bestScore || 0);
+    this.saveData.levels[this.level.id] = {
+      stars: Math.max(stars, prev?.stars || 0),
+      bestScore,
+      bestTime: prev ? Math.min(this.elapsedTime, prev.bestTime) : this.elapsedTime,
+    };
+
+    if (this.level.id >= this.saveData.maxUnlocked && this.level.id < LEVELS.length) {
+      this.saveData.maxUnlocked = this.level.id + 1;
+    }
+    this._persistSave();
+
     const isFinal = this.currentLevelIndex === LEVELS.length - 1;
-    this.ui.victoryTitle.textContent = isFinal ? "All 10 Sectors Calibrated!" : `Sector ${this.level.id} Calibrated!`;
+    this.ui.victoryTitle.textContent = isFinal ? "Final Sector Calibrated!" : `Sector ${this.level.id} Calibrated!`;
     this.ui.victoryStars.textContent = "★".repeat(stars) + "☆".repeat(3 - stars);
     this.ui.victoryTime.textContent = this._formatTime(this.elapsedTime);
     this.ui.victoryHearts.textContent = `${this.hearts} / ${this.maxHearts}`;
+    this.ui.victoryScore.textContent = `${score}`;
+    this.ui.victoryBest.textContent = `${bestScore}`;
     this.ui.victoryBonus.textContent = `+${moveBonus} PTS (${this.movesLeft} moves left)`;
-    this.ui.btnNextLevel.textContent = isFinal ? "SECTOR DIRECTORY" : "NEXT SECTOR →";
+    this.ui.btnNextLevel.textContent = isFinal ? "COMPLETE CAMPAIGN →" : "NEXT SECTOR →";
     this._setState(GAME_STATES.VICTORY);
+  }
+
+  _showCampaignComplete() {
+    let totalStars = 0;
+    let totalScore = 0;
+    for (const lvl of LEVELS) {
+      const rec = this.saveData.levels[lvl.id];
+      if (rec) {
+        totalStars += rec.stars;
+        totalScore += rec.bestScore;
+      }
+    }
+    this.ui.campaignStars.textContent = `${totalStars} / ${LEVELS.length * 3} ★`;
+    this.ui.campaignScore.textContent = `${totalScore} PTS`;
+    this._setState(GAME_STATES.CAMPAIGN_COMPLETE);
   }
 
   _showToast(message) {
@@ -610,6 +826,7 @@ class SiloShiftGame {
     }
 
     this.movesLeft -= 1;
+    audio.rotorTurn();
     const matched = nearby.rotateStep();
 
     if (matched) {
@@ -632,19 +849,17 @@ class SiloShiftGame {
         this._showToast(`${nearby.label} Re-calibrated!`);
       }
     } else {
-      audio.click();
+      audio.calibrateMiss();
       this._showToast(`Rotor ${nearby.angleIndex * 45}° · ${nearby.currentTargetKnots} kn (-1 Move)`);
     }
 
     this._updateHUD();
 
-    // Check if all gauges are calibrated
     if (this.gauges.every((g) => g.calibrated)) {
-      this._triggerVictory();
+      this._beginLevelCompletion();
       return;
     }
 
-    // Budget exhausted with uncalibrated gauges remaining -> Defeat
     if (this.movesLeft <= 0) {
       audio.defeat();
       this.ui.defeatReason.textContent = "Move budget exhausted! No rotor adjustments remaining.";
@@ -654,5 +869,5 @@ class SiloShiftGame {
 }
 
 window.addEventListener("DOMContentLoaded", () => {
-  new SiloShiftGame();
+  new GranaryAnemometerGame();
 });

@@ -20,6 +20,7 @@
         <div class="hud-pill gauge-badge">
           <span class="gauge-icon" aria-hidden="true">◎</span>
           <span id="hud-gauges">0 / 2 Gauges</span>
+          <div id="hud-gauge-chips" class="gauge-chips"></div>
         </div>
         <div class="hud-pill moves-badge" id="hud-moves-pill">
           <span class="hud-label">MOVE BUDGET</span>
@@ -52,12 +53,17 @@
       </div>
     </div>
 
+    <div id="hud-objective" class="hud-objective hidden">
+      <span class="hud-label">OBJECTIVE</span>
+      <span id="hud-objective-text">Calibrate all tower anemometers.</span>
+    </div>
+
     <div id="hud-toast" class="hud-toast hidden"></div>
 
     <!-- Main Menu -->
     <div id="screen-menu" class="overlay-screen">
-      <div class="menu-card">
-        <div class="brand-tag">WIND CALIBRATION PROTOCOL</div>
+      <div class="menu-card animated-menu">
+        <div class="brand-tag pulse-tag">WIND CALIBRATION PROTOCOL</div>
         <h1 class="game-title">GRANARY <span>ANEMOMETER</span></h1>
         <p class="game-subtitle">
           Scale massive grain silos, ride moving auger hoppers, harness chute updrafts, and calibrate every anemometer gauge across 10 industrial-farm sectors.
@@ -65,7 +71,10 @@
         <div class="menu-actions">
           <button id="btn-play" class="btn btn-primary">PLAY SECTOR 1</button>
           <button id="btn-level-select" class="btn btn-secondary">LEVEL SELECT (10)</button>
-          <button id="btn-controls" class="btn btn-ghost">HOW TO PLAY</button>
+          <div class="menu-split">
+            <button id="btn-settings" class="btn btn-ghost">⚙ SETTINGS</button>
+            <button id="btn-controls" class="btn btn-ghost">? HOW TO PLAY</button>
+          </div>
         </div>
         <div class="menu-footer">
           <span id="menu-progress">0 / 10 Sectors Calibrated</span>
@@ -85,6 +94,41 @@
           <button id="btn-levels-back" class="btn btn-ghost small">← BACK</button>
         </div>
         <div id="level-grid" class="level-grid"></div>
+      </div>
+    </div>
+
+    <!-- Settings Menu -->
+    <div id="screen-settings" class="overlay-screen hidden">
+      <div class="menu-card">
+        <div class="card-header">
+          <div>
+            <div class="brand-tag">AUDIO &amp; CONTROLS</div>
+            <h2>Settings</h2>
+          </div>
+          <button id="btn-settings-back" class="btn btn-ghost small">← BACK</button>
+        </div>
+        <div class="settings-list">
+          <label class="setting-row">
+            <span>Music &amp; Ambience Volume</span>
+            <input id="slider-music" type="range" min="0" max="100" value="55" />
+          </label>
+          <label class="setting-row">
+            <span>Sound Effects Volume</span>
+            <input id="slider-sfx" type="range" min="0" max="100" value="75" />
+          </label>
+          <div class="setting-row">
+            <span>Master Mute</span>
+            <button id="btn-settings-mute" class="btn btn-secondary small">UNMUTED</button>
+          </div>
+          <div class="setting-row">
+            <span>On-Screen Touch Controls</span>
+            <button id="btn-settings-touch" class="btn btn-secondary small">AUTO</button>
+          </div>
+          <div class="setting-row">
+            <span>Campaign Progress</span>
+            <button id="btn-reset-progress" class="btn btn-ghost small danger-btn">RESET PROGRESS</button>
+          </div>
+        </div>
       </div>
     </div>
 
@@ -127,6 +171,7 @@
         <div class="menu-actions">
           <button id="btn-resume" class="btn btn-primary">RESUME</button>
           <button id="btn-pause-restart" class="btn btn-secondary">RESTART SECTOR</button>
+          <button id="btn-pause-settings" class="btn btn-ghost">SETTINGS</button>
           <button id="btn-pause-levels" class="btn btn-ghost">LEVEL SELECT</button>
           <button id="btn-pause-menu" class="btn btn-ghost">MAIN MENU</button>
         </div>
@@ -147,6 +192,14 @@
           <div class="stat-box">
             <span class="stat-label">INTEGRITY</span>
             <span id="victory-hearts" class="stat-value">3 / 3</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">SCORE</span>
+            <span id="victory-score" class="stat-value">0</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">BEST SCORE</span>
+            <span id="victory-best" class="stat-value">0</span>
           </div>
           <div class="stat-box" style="grid-column: 1 / -1;">
             <span class="stat-label">REMAINING MOVE BONUS</span>
@@ -174,6 +227,31 @@
         </div>
       </div>
     </div>
+
+    <!-- Campaign Complete Screen -->
+    <div id="screen-campaign" class="overlay-screen hidden">
+      <div class="menu-card compact-card">
+        <div class="brand-tag victory-tag">ALL 10 SECTORS CALIBRATED</div>
+        <h2>Campaign Complete!</h2>
+        <p class="game-subtitle">
+          Every granary tower and anemometer station across the industrial-farm network is now synchronized.
+        </p>
+        <div id="campaign-stars" class="stars-display">30 / 30 ★</div>
+        <div class="stats-row">
+          <div class="stat-box" style="grid-column: 1 / -1;">
+            <span class="stat-label">TOTAL CAMPAIGN SCORE</span>
+            <span id="campaign-score" class="stat-value">0 PTS</span>
+          </div>
+        </div>
+        <div class="menu-actions">
+          <button id="btn-campaign-levels" class="btn btn-primary">SECTOR DIRECTORY</button>
+          <button id="btn-campaign-replay" class="btn btn-secondary">REPLAY SECTOR 1</button>
+          <button id="btn-campaign-menu" class="btn btn-ghost">MAIN MENU</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="screen-fade" class="screen-fade"></div>
   </div>
 
   <script type="module" src="src/game.js"></script>

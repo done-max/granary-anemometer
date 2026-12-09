@@ -9,6 +9,7 @@ export const LEVELS = [
   {
     id: 1,
     name: "First Ascent",
+    theme: "dawn",
     subtitle: "Introduction to movement, jumping, and your first rotor calibration.",
     parTime: 30,
     moveBudget: 5,
@@ -50,6 +51,7 @@ export const LEVELS = [
   {
     id: 2,
     name: "Twin Dials",
+    theme: "exterior",
     subtitle: "Rotate each cup rotor with [E] to match its target wind speed.",
     parTime: 40,
     moveBudget: 6,
@@ -91,6 +93,7 @@ export const LEVELS = [
   {
     id: 3,
     name: "Catwalk Tiers",
+    theme: "catwalk",
     subtitle: "Scale three interconnected catwalk towers and calibrate all rotors.",
     parTime: 50,
     moveBudget: 8,
@@ -140,6 +143,7 @@ export const LEVELS = [
   {
     id: 4,
     name: "Auger Crossing",
+    theme: "yard",
     subtitle: "Ride moving auger hoppers across the grain yard to reach the far silo.",
     parTime: 50,
     moveBudget: 7,
@@ -183,6 +187,7 @@ export const LEVELS = [
   {
     id: 5,
     name: "Updraft Trio",
+    theme: "windy",
     subtitle: "Ride pneumatic updrafts to calibrate three towers with distinct wind speeds.",
     parTime: 55,
     moveBudget: 9,
@@ -256,6 +261,7 @@ export const LEVELS = [
   {
     id: 6,
     name: "Fragile Grates",
+    theme: "walkway",
     subtitle: "Cross narrow catwalks and collapsible temporary grates before they drop.",
     parTime: 60,
     moveBudget: 9,
@@ -304,6 +310,7 @@ export const LEVELS = [
   {
     id: 7,
     name: "Thresher Gears",
+    theme: "interior",
     subtitle: "Time your crossings past rotating industrial machinery and shuttle decks.",
     parTime: 65,
     moveBudget: 9,
@@ -347,6 +354,7 @@ export const LEVELS = [
   {
     id: 8,
     name: "Strict Budget",
+    theme: "storage",
     subtitle: "Limited move budget! Exact-match calibrations refund 1 move — plan every turn.",
     parTime: 70,
     moveBudget: 7,
@@ -398,6 +406,7 @@ export const LEVELS = [
   {
     id: 9,
     name: "Lockgate Foundry",
+    theme: "foundry",
     subtitle: "Open the blocked silo gate via the diverter valve while dodging steam & gears.",
     parTime: 80,
     moveBudget: 10,
@@ -457,6 +466,7 @@ export const LEVELS = [
   {
     id: 10,
     name: "Grand Wind Station",
+    theme: "storm",
     subtitle: "Final challenge: master every obstacle and calibrate all 5 flagship anemometers.",
     parTime: 95,
     moveBudget: 12,

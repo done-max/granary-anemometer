@@ -1,8 +1,21 @@
 import { PALETTE } from "./constants.js";
 
+const THEMES = {
+  dawn: { indoor: false, top: "#5792B0", mid: "#8EC3D8", horizon: "#F2D59B", sun: true, hills: ["#6E8B74", "#5F7A61", "#C79C3E"] },
+  exterior: { indoor: false, top: "#4B86A8", mid: "#7DB3CA", horizon: "#D8E4CE", sun: true, hills: ["#6B8A70", "#557258", "#CFA446"] },
+  catwalk: { indoor: false, top: "#486C82", mid: "#7299AE", horizon: "#C5D5D0", sun: false, hills: ["#597165", "#485E52", "#9E8D4D"] },
+  yard: { indoor: false, top: "#6A8EA6", mid: "#B0B9A4", horizon: "#E9C77B", sun: true, hills: ["#708260", "#5A6C4B", "#D19A36"] },
+  windy: { indoor: false, top: "#3C6E86", mid: "#639BB2", horizon: "#C4DCD6", sun: false, hills: ["#547568", "#436054", "#B39445"] },
+  walkway: { indoor: false, top: "#2E3E56", mid: "#6D6A7C", horizon: "#D88E52", sun: true, hills: ["#3F4F4D", "#31403C", "#8C6536"] },
+  interior: { indoor: true, top: "#1B2028", mid: "#262D38", horizon: "#323A47", lamp: "rgba(244, 201, 93, 0.24)" },
+  storage: { indoor: true, top: "#14181F", mid: "#1E242E", horizon: "#28303D", lamp: "rgba(217, 107, 39, 0.22)" },
+  foundry: { indoor: true, top: "#1F1B1D", mid: "#2E2524", horizon: "#473126", lamp: "rgba(232, 122, 48, 0.28)" },
+  storm: { indoor: false, top: "#2C4356", mid: "#4E7087", horizon: "#B5C4B1", sun: true, hills: ["#435852", "#354942", "#9D8442"] },
+};
+
 /**
  * 2D Industrial-Farm World Renderer with parallax layers, cylindrical silos,
- * grain elevators, rotating anemometers, auger hoppers, and atmospheric lighting.
+ * grain elevators, rotating anemometers, auger hoppers, and 10 level themes.
  */
 export class WorldRenderer {
   constructor() {
@@ -23,9 +36,20 @@ export class WorldRenderer {
     }));
   }
 
+  _clampCamera(targetX, targetY, level, viewW, viewH) {
+    const maxCamX = Math.max(0, level.width - viewW);
+    const maxCamY = Math.max(0, level.height - viewH);
+    // Keep camera inside level bounds; if viewport exceeds level, pin to 0 so ground stays anchored
+    return {
+      x: Math.max(0, Math.min(maxCamX, targetX)),
+      y: Math.max(0, Math.min(maxCamY, targetY)),
+    };
+  }
+
   resetCamera(player, level, viewW, viewH) {
-    this.camera.x = Math.max(0, Math.min(level.width - viewW, player.x - viewW * 0.4));
-    this.camera.y = Math.max(0, Math.min(level.height - viewH, player.y - viewH * 0.55));
+    const clamped = this._clampCamera(player.x - viewW * 0.4, player.y - viewH * 0.55, level, viewW, viewH);
+    this.camera.x = clamped.x;
+    this.camera.y = clamped.y;
     this.camera.shake = 0;
   }
 
@@ -42,13 +66,11 @@ export class WorldRenderer {
 
     const targetX = player.x + player.w * 0.5 + player.facing * 55 - viewW * 0.5;
     const targetY = player.y + player.h * 0.5 - viewH * 0.56;
-
-    const clampedX = Math.max(0, Math.min(Math.max(0, level.width - viewW), targetX));
-    const clampedY = Math.max(0, Math.min(Math.max(0, level.height - viewH), targetY));
+    const clamped = this._clampCamera(targetX, targetY, level, viewW, viewH);
 
     const smooth = 1 - Math.exp(-8 * dt);
-    this.camera.x += (clampedX - this.camera.x) * smooth;
-    this.camera.y += (clampedY - this.camera.y) * smooth;
+    this.camera.x += (clamped.x - this.camera.x) * smooth;
+    this.camera.y += (clamped.y - this.camera.y) * smooth;
 
     if (this.camera.shake > 0) {
       this.camera.shake = Math.max(0, this.camera.shake - dt * 28);
@@ -63,8 +85,8 @@ export class WorldRenderer {
     const camX = this.camera.x + shakeX;
     const camY = this.camera.y + shakeY;
 
-    // 1. Sky & Parallax Backdrop
-    this._drawBackdrop(ctx, viewW, viewH, camX, camY);
+    // 1. Theme-aware Sky or Indoor Machinery Backdrop
+    this._drawBackdrop(ctx, viewW, viewH, camX, camY, level.theme || "dawn");
 
     ctx.save();
     ctx.translate(-camX, -camY);
@@ -133,29 +155,65 @@ export class WorldRenderer {
     ctx.restore();
   }
 
-  _drawBackdrop(ctx, viewW, viewH, camX, camY) {
-    // Sky gradient
+  _drawBackdrop(ctx, viewW, viewH, camX, camY, themeKey = "dawn") {
+    const theme = THEMES[themeKey] || THEMES.dawn;
+
+    // Base vertical gradient
     const skyGrad = ctx.createLinearGradient(0, 0, 0, viewH);
-    skyGrad.addColorStop(0, PALETTE.skyTop);
-    skyGrad.addColorStop(0.58, PALETTE.skyMid);
-    skyGrad.addColorStop(1, PALETTE.skyHorizon);
+    skyGrad.addColorStop(0, theme.top);
+    skyGrad.addColorStop(0.58, theme.mid);
+    skyGrad.addColorStop(1, theme.horizon);
     ctx.fillStyle = skyGrad;
     ctx.fillRect(0, 0, viewW, viewH);
 
-    // Warm sun & atmospheric halo
-    const sunX = viewW * 0.78 - camX * 0.03;
-    const sunY = viewH * 0.22 - camY * 0.02;
-    const sunHalo = ctx.createRadialGradient(sunX, sunY, 12, sunX, sunY, 170);
-    sunHalo.addColorStop(0, "rgba(247, 217, 136, 0.92)");
-    sunHalo.addColorStop(0.35, "rgba(244, 201, 93, 0.32)");
-    sunHalo.addColorStop(1, "rgba(244, 201, 93, 0)");
-    ctx.fillStyle = sunHalo;
-    ctx.beginPath();
-    ctx.arc(sunX, sunY, 170, 0, Math.PI * 2);
-    ctx.fill();
+    if (theme.indoor) {
+      // Indoor vaulted steel girders & industrial wall paneling
+      ctx.strokeStyle = "rgba(58, 66, 78, 0.48)";
+      ctx.lineWidth = 6;
+      const beamSpacing = 260;
+      const startBeam = -((camX * 0.35) % beamSpacing);
+      for (let bx = startBeam; bx < viewW + beamSpacing; bx += beamSpacing) {
+        ctx.beginPath();
+        ctx.moveTo(bx, 0);
+        ctx.lineTo(bx, viewH);
+        ctx.stroke();
+
+        // Overhead warm industrial lamp cone
+        const lamp = ctx.createRadialGradient(bx + beamSpacing * 0.5, 45, 6, bx + beamSpacing * 0.5, 160, 220);
+        lamp.addColorStop(0, theme.lamp);
+        lamp.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = lamp;
+        ctx.beginPath();
+        ctx.arc(bx + beamSpacing * 0.5, 160, 220, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = PALETTE.gold;
+        ctx.fillRect(bx + beamSpacing * 0.5 - 14, 18, 28, 8);
+      }
+
+      // Horizontal structural catwalk truss in background
+      ctx.fillStyle = "rgba(31, 36, 43, 0.55)";
+      ctx.fillRect(0, viewH * 0.34, viewW, 14);
+      ctx.fillRect(0, viewH * 0.68, viewW, 18);
+      return;
+    }
+
+    // Outdoor sun & atmospheric halo
+    if (theme.sun) {
+      const sunX = viewW * 0.78 - camX * 0.03;
+      const sunY = viewH * 0.22 - camY * 0.02;
+      const sunHalo = ctx.createRadialGradient(sunX, sunY, 12, sunX, sunY, 170);
+      sunHalo.addColorStop(0, "rgba(247, 217, 136, 0.92)");
+      sunHalo.addColorStop(0.35, "rgba(244, 201, 93, 0.32)");
+      sunHalo.addColorStop(1, "rgba(244, 201, 93, 0)");
+      ctx.fillStyle = sunHalo;
+      ctx.beginPath();
+      ctx.arc(sunX, sunY, 170, 0, Math.PI * 2);
+      ctx.fill();
+    }
 
     // Drifting 2D clouds
-    ctx.fillStyle = "rgba(246, 239, 224, 0.65)";
+    ctx.fillStyle = "rgba(246, 239, 224, 0.62)";
     for (const c of this.clouds) {
       const cx = ((c.x - camX * 0.12) % (viewW + 320)) - 140;
       const cy = c.y - camY * 0.04;
@@ -172,7 +230,7 @@ export class WorldRenderer {
     }
 
     // Far agricultural hills (parallax 0.15)
-    this._drawHillLayer(ctx, viewW, viewH, camX * 0.15, viewH * 0.72, 48, 0.0032, "#6E8B74", 0);
+    this._drawHillLayer(ctx, viewW, viewH, camX * 0.15, viewH * 0.72, 48, 0.0032, theme.hills[0], 0);
     // Distant windmills & silos on far ridge
     const ridgeBaseY = viewH * 0.74;
     for (let i = 0; i < 4; i++) {
@@ -180,9 +238,21 @@ export class WorldRenderer {
       this._drawDistantWindmill(ctx, wx, ridgeBaseY - 12, 0.7 + (i % 2) * 0.2);
     }
 
-    // Mid-ground golden wheat & muted green fields (parallax 0.28)
-    this._drawHillLayer(ctx, viewW, viewH, camX * 0.28, viewH * 0.81, 34, 0.0048, PALETTE.green, 1.8);
-    this._drawHillLayer(ctx, viewW, viewH, camX * 0.42, viewH * 0.89, 22, 0.0065, "#C79C3E", 3.1);
+    // Mid-ground muted green & golden wheat fields (parallax 0.28 / 0.42)
+    this._drawHillLayer(ctx, viewW, viewH, camX * 0.28, viewH * 0.81, 34, 0.0048, theme.hills[1], 1.8);
+    this._drawHillLayer(ctx, viewW, viewH, camX * 0.42, viewH * 0.89, 22, 0.0065, theme.hills[2], 3.1);
+
+    // Subtle ambient wind ribbons
+    ctx.strokeStyle = "rgba(246, 239, 224, 0.22)";
+    ctx.lineWidth = 1.6;
+    for (let i = 0; i < 5; i++) {
+      const wx = ((this.time * (95 + i * 18) + i * 310) % (viewW + 200)) - 100;
+      const wy = 90 + i * 95 + Math.sin(this.time * 2 + i) * 10;
+      ctx.beginPath();
+      ctx.moveTo(wx, wy);
+      ctx.lineTo(wx + 48, wy);
+      ctx.stroke();
+    }
   }
 
   _drawHillLayer(ctx, viewW, viewH, offset, baseY, amp, freq, color, phase) {

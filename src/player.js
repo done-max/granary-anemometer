@@ -38,7 +38,7 @@ export class Player {
     this.lastFootstepHalf = 0;
   }
 
-  updateAnimation(dt, spawnDust) {
+  updateAnimation(dt, spawnDust, onFootstep) {
     this.animTime += dt;
     if (this.invulnTimer > 0) {
       this.invulnTimer = Math.max(0, this.invulnTimer - dt);
@@ -71,6 +71,7 @@ export class Player {
       const half = Math.floor(this.runCycle / Math.PI);
       if (half !== this.lastFootstepHalf && this.grounded) {
         this.lastFootstepHalf = half;
+        onFootstep?.();
         if (speedRatio > 0.45) {
           spawnDust?.(this.x + this.w * 0.5, this.y + this.h, 2);
         }
